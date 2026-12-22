@@ -7,7 +7,8 @@ updates:
     target-branch: dev
     schedule:
       interval: monthly
-    open-pull-requests-limit: 3
+    # One for each group below, and one spare.
+    open-pull-requests-limit: 6
     commit-message:
       prefix: chore
       include: scope
@@ -16,12 +17,33 @@ updates:
         update-types: ['version-update:semver-major']
     groups:
       # A new Nuxt or Playwright minor has broken the build or the e2e browsers
-      # before, so each gets its own pull request.
+      # before, so each gets its own pull request. The Nuxt modules go with Nuxt:
+      # i18n 10.8 with Nuxt 4.4 made WebKit reload the page.
+      nuxt:
+        patterns: ['nuxt', '@nuxt/*', '@nuxtjs/*', '@vite-pwa/nuxt']
       playwright:
         patterns: ['playwright', '@playwright/*']
+      # These tools change the format, the warnings or the spec rules. Their
+      # updates often need edits in the repo, so they must not block the rest.
+      tools:
+        patterns: ['oxfmt', 'oxlint', '@fission-ai/openspec']
+      # drizzle-kit applies the migrations in the production build.
+      drizzle:
+        patterns: ['drizzle-kit', 'drizzle-orm']
       dependencies:
         patterns: ['*']
-        exclude-patterns: ['nuxt', 'playwright', '@playwright/*']
+        exclude-patterns:
+          - nuxt
+          - '@nuxt/*'
+          - '@nuxtjs/*'
+          - '@vite-pwa/nuxt'
+          - playwright
+          - '@playwright/*'
+          - oxfmt
+          - oxlint
+          - '@fission-ai/openspec'
+          - drizzle-kit
+          - drizzle-orm
 
   - package-ecosystem: github-actions
     directory: /
