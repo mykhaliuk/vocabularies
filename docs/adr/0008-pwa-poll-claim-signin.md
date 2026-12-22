@@ -59,9 +59,9 @@ limit — negligible.
 - **The attempt cap is an atomic gate, not a stale read.** Consuming an attempt
   IS the gate: `confirm.post` first runs one conditional UPDATE —
   `SET confirm_attempts = confirm_attempts + 1 WHERE poll_key_hash = $1 AND
-claimed_at IS NULL AND confirm_code_hash IS NOT NULL AND
-confirm_expires_at > now() AND confirm_attempts < 3 RETURNING confirm_code_hash,
-confirm_attempts` — and only then constant-time compares (`safeEqualHashes`) the
+  claimed_at IS NULL AND confirm_code_hash IS NOT NULL AND
+  confirm_expires_at > now() AND confirm_attempts < 3 RETURNING confirm_code_hash,
+  confirm_attempts` — and only then constant-time compares (`safeEqualHashes`) the
   returned hash. The row lock this UPDATE takes means at most 3 requests can ever
   obtain a hash to compare, even under N-way concurrency. A prior
   read-then-compare-then-increment (three pooled statements, no lock held across
@@ -70,8 +70,8 @@ confirm_attempts` — and only then constant-time compares (`safeEqualHashes`) t
   brute-forceable; the single conditional UPDATE closes it.
 - **The mint is single-issue.** On a match, `confirm.post` claims + mints in one
   transaction: `UPDATE signin_claims SET claimed_at = now() WHERE
-poll_key_hash = $1 AND confirm_code_hash = $2 AND claimed_at IS NULL AND
-confirm_expires_at > now() RETURNING user_id`. Postgres row-locks the row, so a
+  poll_key_hash = $1 AND confirm_code_hash = $2 AND claimed_at IS NULL AND
+  confirm_expires_at > now() RETURNING user_id`. Postgres row-locks the row, so a
   double-confirm race issues exactly one session; signing rides inside the
   transaction so a failure rolls the claim back for retry. The mint UPDATE does
   NOT re-check the cap — the request already legitimately consumed an in-cap
@@ -97,7 +97,7 @@ confirm_expires_at > now() RETURNING user_id`. Postgres row-locks the row, so a
 - **Arm extends `expires_at` to cover the confirm window.** A late click makes
   `confirm_expires_at` (click + 5 min) outlive the outer `expires_at`
   (send + 15 min). Because the claim sweep is global (`DELETE WHERE
-expires_at < now()`, not scoped to one key), it would delete a still-confirmable
+  expires_at < now()`, not scoped to one key), it would delete a still-confirmable
   claim and strand the user with the correct code. The arm sets
   `expires_at = greatest(expires_at, confirm_expires_at)` (never shortening it),
   so the outer bound can never precede the confirm window and the sweep can only
@@ -182,7 +182,7 @@ logic and no manifest change** (`start_url` stays `/`):
   The confirm window opens at the CLICK (`click + CONFIRM_TTL_MS`) and the arm
   extends the claim with `greatest(expires_at, confirm_expires_at)`, so the last
   instant the server will still confirm is `send + MAGIC_LINK_TTL_MS +
-CONFIRM_TTL_MS`. Anchoring the client to the link TTL alone silently destroyed
+  CONFIRM_TTL_MS`. Anchoring the client to the link TTL alone silently destroyed
   the key for any link clicked in its final five minutes: the code screen stayed
   up (clearing the key does not reset `sent`), the user typed the code Safari
   had just shown them, and `submitCode` rejected it locally without issuing a

@@ -71,7 +71,7 @@ checks. The coupling is the check, not a convention.
   full Latin + Cyrillic coverage with italics. The only sanctioned extra is
   **Caveat** (`--font-hand`) for rendered headwords.
 - **Color:** `--paper #FBFEFF` canvas, `--ink #1B1D1E` text, rose `--rose-500
-#ED5379` (primary), blue `--blue-500 #1F9EDB` (secondary). White-label buttons
+  #ED5379` (primary), blue `--blue-500 #1F9EDB` (secondary). White-label buttons
   sit on `--primary-action` / `--secondary-action` (AA-safe), not on the raw
   accents.
 - **Radii:** buttons `--r-btn 12px` (rounded-rect, never pill); chips/FAB/avatars
@@ -214,7 +214,7 @@ works without a global install.
   (why, what changes, non-goals), optional `design.md` (decisions and
   trade-offs), `tasks.md` (the checklist), and delta specs under
   `specs/<capability>/spec.md`. Create the folder with `openspec new change
-<name>`; the `/opsx:*` slash commands drive the same flow.
+  <name>`; the `/opsx:*` slash commands drive the same flow.
 - **Accepted specs** live in `openspec/specs/<capability>/spec.md` and answer
   **what the system is supposed to do** — the one thing no other artifact
   here records. They accrete: a capability gets a spec the first time a

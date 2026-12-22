@@ -321,8 +321,7 @@ onMounted(() => {
                 <div>
                   <h4 class="sent__h">{{ copy.sent.title }}</h4>
                   <p class="sent__p">
-                    {{ copy.sent.body }} <b>{{ trimmedEmail }}</b
-                    >.
+                    {{ copy.sent.body }} <b>{{ trimmedEmail }}</b>.
                     <button class="sent__again" type="button" @click="reset">
                       {{ copy.sent.again }}
                     </button>
