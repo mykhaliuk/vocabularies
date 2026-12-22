@@ -22,7 +22,7 @@ const Body = z.object({
   gloss: z.string().trim().max(500).optional(),
   // Attribution is by speaker id (VKB-97) — free text is gone. Absent means
   // the word is the user's own.
-  sid: z.string().uuid().optional(),
+  sid: z.guid().optional(),
   story: z.string().trim().max(5000).optional(),
   collection: z.string().trim().max(200).optional(),
   media: MediaDecl.optional(),

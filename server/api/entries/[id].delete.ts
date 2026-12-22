@@ -3,7 +3,7 @@ import { deleteOwnEntry } from '~/server/domain/entries';
 import { requireUser } from '~/server/utils/auth';
 import { toHttpError } from '~/server/utils/http-errors';
 
-const Params = z.object({ id: z.string().uuid() });
+const Params = z.object({ id: z.guid() });
 
 export default defineEventHandler(async (event) => {
   const { user } = await requireUser(event);

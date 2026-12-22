@@ -56,7 +56,7 @@ export const EntryPatchBody = z
       .refine(isValidIsoDate, 'invalid date')
       .refine(notInFuture, 'date cannot be in the future')
       .optional(),
-    sid: z.string().uuid().nullable().optional(),
+    sid: z.guid().nullable().optional(),
   })
   .strict()
   .refine(

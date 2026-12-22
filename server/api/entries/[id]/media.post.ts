@@ -9,7 +9,7 @@ import {
 } from '~/server/utils/media-key';
 import { checkMediaUploadRateLimit } from '~/server/utils/ratelimit';
 
-const Params = z.object({ id: z.string().uuid() });
+const Params = z.object({ id: z.guid() });
 
 const Body = z.object({
   contentType: z.enum([...ALLOWED_MEDIA_CONTENT_TYPES] as [

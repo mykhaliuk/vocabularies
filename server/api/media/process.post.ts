@@ -8,7 +8,7 @@ import { MediaRejection } from '~/server/utils/media-process';
 
 const Body = z.object({
   key: z.string(),
-  userId: z.string().uuid(),
+  userId: z.guid(),
 });
 
 // QStash worker endpoint. Callers are machines, not users:

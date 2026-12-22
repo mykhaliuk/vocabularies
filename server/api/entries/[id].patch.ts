@@ -10,7 +10,7 @@ import {
 import { toHttpError } from '~/server/utils/http-errors';
 import type { EntryDetailResponse } from '~/server/utils/entry-view';
 
-const Params = z.object({ id: z.string().uuid() });
+const Params = z.object({ id: z.guid() });
 
 export default defineEventHandler(
   async (event): Promise<EntryDetailResponse> => {
