@@ -10,7 +10,7 @@ bun run test:e2e:authed
 That brings up local Postgres + MinIO (`infra:up`), applies migrations, and
 runs `playwright.authed.config.ts` under the local env. CI does the same with a
 Postgres service container and its own migrate step (`.github/workflows/ci.yml`,
-job `e2e-authed`).
+job `e2e-authed`), but only when you start the workflow by hand.
 
 From a **git worktree**, skip the first link: `docker-compose.yml` pins
 `container_name: vocabu-postgres`, so `infra:up` collides with the containers

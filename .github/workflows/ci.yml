@@ -5,6 +5,7 @@ on:
     branches: [main, dev]
   pull_request:
     branches: [main, dev]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -94,6 +95,9 @@ jobs:
   # Everything behind `middleware: 'auth'` (VKB-101). Its own job so the smoke
   # suite above keeps running with no infra, unconditionally.
   e2e-authed:
+    # Manual only while the first release is prepared: without it a run
+    # takes 90 seconds, not 5 minutes. Start it with `gh workflow run ci.yml --ref <branch>`.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 

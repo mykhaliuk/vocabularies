@@ -83,7 +83,7 @@ All stage-scoped scripts go through `scripts/with-env.js`, which loads `.env.<st
 
 `typecheck` delegates to Nuxt's own wrapper: it regenerates the `.nuxt/tsconfig.*.json` project references, then runs `vue-tsc` in build mode. A bare `tsc --noEmit` is **not** equivalent — the root `tsconfig.json` carries an empty `files` array plus `references`, so without `-b` it checks nothing and exits 0.
 
-CI runs the same gates, split across three jobs. `checks` runs `ds:check`, `proto:check`, `i18n:check`, `layering:check`, `graph:check`, `lint`, `fmt:check`, `typecheck` and `test:unit` — running that list locally reproduces it exactly. `e2e` runs `test:e2e`. `e2e-authed` runs the authenticated suite against a seeded Postgres service container; locally the equivalent is `test:e2e:authed`, which boots Docker and migrates first. See `.github/workflows/ci.yml`.
+CI runs the same gates, split across three jobs. `checks` runs `ds:check`, `proto:check`, `i18n:check`, `layering:check`, `graph:check`, `lint`, `fmt:check`, `typecheck` and `test:unit` — running that list locally reproduces it exactly. `e2e` runs `test:e2e`. `e2e-authed` starts only by hand (`gh workflow run ci.yml --ref <branch>`) and runs the authenticated suite against a seeded Postgres service container; locally the equivalent is `test:e2e:authed`, which boots Docker and migrates first. See `.github/workflows/ci.yml`.
 
 ## Local ports
 
