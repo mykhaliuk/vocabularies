@@ -82,7 +82,7 @@
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
-    "drizzle-kit": "^0.28.1",
+    "drizzle-kit": "^0.31.11",
     "oxfmt": "^0.47.0",
     "oxlint": "^0.13.2",
     "playwright": "~1.66.1",
