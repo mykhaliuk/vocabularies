@@ -83,7 +83,7 @@
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
-    "oxfmt": "^0.47.0",
+    "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "playwright": "~1.66.1",
     "typescript": "^5.9.3",
