@@ -1,0 +1,79 @@
+# Runbook: release and operate production
+
+Why a release looks like this: ADR-0022. Production is
+<https://vocabu.myka.me>. The owner runs every step that changes it.
+
+## Release
+
+1. Put the commit on `dev` and wait for a green CI run and a deployment.
+
+   ```sh
+   git push origin main:dev
+   ```
+
+2. Run the full suite, the authed tests included.
+
+   ```sh
+   gh workflow run ci.yml --ref dev
+   ```
+
+3. Try the changed path on <https://dev.vocabu.myka.me>. For a dependency
+   update that means sign-in, one audio and one video.
+4. If the release has a migration, take a database snapshot first (below).
+5. Release. The build checks the environment, applies the migrations, then
+   builds.
+
+   ```sh
+   git push origin main
+   ```
+
+6. Check `/api/health`: `db`, `storage` and `redis` are `ok`, `env` is
+   `production`. Then look at Sentry. Vercel keeps the function logs for about
+   one hour.
+
+A failed build changes nothing for people: the previous deployment stays live.
+
+## Roll back
+
+Vercel → Deployments → the previous production deployment → Instant Rollback.
+The Hobby plan can only go back one deployment.
+
+- A rollback does not undo a migration or a changed variable.
+- It also stops new builds from taking the domain. After the fix is released,
+  promote that deployment to turn this on again.
+
+## Change a variable or a key
+
+1. Create the new key at its provider. Never reuse a `dev` key in production.
+2. Vercel → Settings → Environment Variables → Production.
+3. Redeploy. A running deployment keeps the old values.
+4. Check `/api/health`, then revoke the old key.
+
+`APP_ENV`, `APP_URL` and `SENTRY_DSN` are also compiled into the client. A new
+`JWT_SECRET` signs everybody out.
+
+`/api/health` does not cover mail or the media queue. After a change to
+`RESEND_API_KEY` request a sign-in link; after a change to `QSTASH_*` upload an
+audio file. The first job on a new QStash queue can wait two minutes.
+
+## Give a person video
+
+The person must sign in once, because the account does not exist before that.
+Then run this in the Neon SQL editor on the `production` branch:
+
+```sql
+update users set grants = '{vip}' where lower(email) = lower('<email>');
+```
+
+It must report exactly one updated row. The person then reloads the page.
+
+## Back up and restore the database
+
+Neon keeps six hours of history on the Free plan, plus one manual snapshot.
+Neon → Backup & restore → branch `production`.
+
+- Take a new snapshot before a release with a migration and after people have
+  added words. The Free plan holds one, so delete the old one first.
+- For a mistake noticed within six hours, use the instant restore on the same
+  page.
+- Audio, video and avatars live in R2 and are not part of a snapshot.

@@ -291,6 +291,9 @@ narrative source of truth; Linear tracks execution state.
 - Branch naming: `<type>/vkb-<n>-<short-desc>` (e.g. `feat/vkb-15-i18n-setup`).
   The `vkb-<n>` segment lets Linear auto-link the branch and move the issue to
   In Progress; `<type>/` follows the usual feat/fix/chore/refactor prefixes.
+- **Until the first stable release** the owner pushes without PRs, and a push to
+  `main` deploys to production (ADR-0022, `docs/runbooks/release.md`). Agents
+  commit and never push. The PR rules below apply again after that release.
 - PRs target `dev` and include `Closes VKB-<n>` in the description so the
   merge closes the issue; an open PR moves it to In Review.
 - Labels mirror change types: Feature, Bug, Improvement, Chore, Refactor,

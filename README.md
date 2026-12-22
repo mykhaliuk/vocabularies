@@ -36,7 +36,9 @@ Two stages are runnable from a checkout, each with its own `.env.<stage>` (gitig
 | Stage   | DB                | Storage               | Auth email                        | Rate limit | Sentry   |
 | ------- | ----------------- | --------------------- | --------------------------------- | ---------- | -------- |
 | `local` | Docker Postgres   | Docker MinIO          | bypassed (link logged to console) | disabled   | disabled |
-| `dev`   | Neon `dev` branch | R2 `vocabu-media-dev` | Resend sandbox sender             | enabled    | enabled  |
+| `dev`   | Neon `dev` branch | R2 `vocabu-media-dev` | Resend, `auth@vocabu.myka.me`     | enabled    | enabled  |
+
+A push to `main` releases to production (ADR-0022). `docs/runbooks/release.md` has the steps for a release, a rollback, a key change, video access and a database snapshot.
 
 ## Quick start (local)
 
@@ -107,4 +109,4 @@ CI runs the same gates, split across three jobs. `checks` runs `ds:check`, `prot
 
 **Tests**, split by the infra they need. `tests/unit/` runs under `bun test` with none (fixtures in `tests/assets/`). `e2e/*.spec.ts` is the DB-free Playwright smoke suite, `e2e/authed/` the authenticated one against a migrated Postgres, `e2e/local/` the MinIO + transcoding runner that never runs in CI.
 
-**Docs.** `docs/adr/` is the decision log, `docs/GLOSSARY.md` the vocabulary, `docs/PR-CHECKLIST.md` the pre-PR routine; `docs/capability-graph.md` is generated, never hand-edited. `docs/design/` holds the design-system export, the prototype and design proposals. `docs/specs/` are dated specs kept as historical records — one of them is retired, so read the status banner before trusting a line. `docs/runbooks/` is what to do when an alert fires.
+**Docs.** `docs/adr/` is the decision log, `docs/GLOSSARY.md` the vocabulary, `docs/PR-CHECKLIST.md` the pre-PR routine; `docs/capability-graph.md` is generated, never hand-edited. `docs/design/` holds the design-system export, the prototype and design proposals. `docs/specs/` are dated specs kept as historical records — one of them is retired, so read the status banner before trusting a line. `docs/runbooks/` is how to release and operate production, and what to do when an alert fires.

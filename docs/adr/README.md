@@ -83,3 +83,6 @@ Format: `NNNN-short-slug.md`, template in [0000-template.md](0000-template.md).
 - [ADR-0021](0021-self-built-minio-images.md) — the MinIO and mc images the
   local stack and CI run are built by us from the pinned upstream source and
   hosted on GHCR, because upstream stopped publishing community builds
+- [ADR-0022](0022-release-by-push-to-main.md) — a push to `main` is the release
+  and there is no staging tier: Vercel rebuilds a promoted preview, and a staged
+  build would migrate the live database anyway
