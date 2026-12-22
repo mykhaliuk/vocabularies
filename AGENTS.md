@@ -84,7 +84,7 @@ checks. The coupling is the check, not a convention.
 ## Conventions
 
 - Scripts are ESM, run with `node` (see `scripts/*.js`); `bun run <script>` wraps
-  them. Node >= 24.
+  them. Node 26.
 - Lint/format: `bun run lint`, `bun run fmt:check` (oxlint + oxfmt).
 - All in-source artifacts are English (identifiers, comments, log strings).
 

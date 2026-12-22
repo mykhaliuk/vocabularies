@@ -9,7 +9,7 @@ Plan and milestones live in `ROADMAP.md`; the decisions behind the architecture 
 | Layer                     | Tech                                                   |
 | ------------------------- | ------------------------------------------------------ |
 | Framework                 | Nuxt 4 (Vue 3)                                         |
-| Runtime                   | Node 24                                                |
+| Runtime                   | Node 26                                                |
 | Package manager           | Bun                                                    |
 | Hosting                   | Vercel                                                 |
 | DB                        | Postgres — Neon (cloud) / Docker (local)               |
@@ -24,7 +24,7 @@ Application code is TypeScript. Standalone `scripts/*.js` stay plain JS — they
 
 ## Prerequisites
 
-- Node 24+ (`.nvmrc` pinned)
+- Node 26 (`.nvmrc` pinned)
 - Bun 1.3+
 - Docker Desktop (for local stage)
 - `pg_dump` 18 client (for `db:dump:dev`; matches Neon's major version)

@@ -180,7 +180,7 @@ export default defineNuxtConfig({
         // Next to Neon (eu-central-1) and R2 (EEUR).
         regions: ['fra1'],
         // Nitro picks its own version and stops at Node 22.
-        runtime: 'nodejs24.x',
+        runtime: 'nodejs26.x',
       },
     },
   },
