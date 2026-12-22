@@ -85,3 +85,18 @@ Neon → Backup & restore → branch `production`.
 - For a mistake noticed within six hours, use the instant restore on the same
   page.
 - Audio, video and avatars live in R2 and are not part of a snapshot.
+
+## Protect the originals in R2
+
+The bucket `vocabu-originals-prod` holds the only copy of each recording. A
+lock rule prevents a delete and an overwrite (ADR-0009). There is no second
+copy.
+
+To add the rule: Cloudflare → R2 → the bucket → Settings → Bucket lock rules →
+Add rule. Leave the prefix empty, choose the indefinite retention, and save.
+
+- Do not lock `vocabu-media-prod`. The app overwrites files there.
+- With the rule on, a repeated upload to the same key gets 409
+  `ObjectLockedByBucketPolicy`. The app expects this.
+- To erase one original, delete the rule, delete that object, then add the rule
+  again immediately. While the rule is off, nothing is protected.

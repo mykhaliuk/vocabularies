@@ -187,6 +187,30 @@ VKB-143 are what would make it checkable. `removeEntryMedia` clears pending poin
 expires them and an abandoned replace would otherwise restore a moment
 the user had explicitly removed.
 
+## Originals are locked, not copied (2026-12-22)
+
+R2 has no object versions, no undelete and no replication. Its durability
+figure does not cover a deletion. The realistic losses are a leaked key, a
+bug, and the loss of the Cloudflare account.
+
+**Decision: an indefinite bucket lock on the production originals bucket, and
+no second copy for now.** The lock prevents a delete and an overwrite of
+existing and new objects, costs nothing and needs no job. The application key
+has object permissions only, so it cannot change the lock.
+
+Accepted limits:
+
+- The lock does not cover the loss of the account, or a person with admin
+  access to it. Consider a copy outside Cloudflare before other people store
+  recordings here.
+- The media bucket stays unlocked, because the worker overwrites
+  `manifest.json`. Derivatives can be made again from the originals. Avatars
+  cannot; a person uploads a new one.
+- To erase one original, the owner must remove the rule for a moment.
+
+Rejected: a copy to a second R2 bucket. It adds a manual job and is lost with
+the same account.
+
 ## Open ends (tracked, not blocking)
 
 - **Async transport is QStash — final** (decided with the owner

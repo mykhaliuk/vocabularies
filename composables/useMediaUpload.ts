@@ -31,6 +31,7 @@ interface UploadSlot {
 interface PendingUpload {
   entryId: string;
   upload: UploadSlot | null;
+  isStored: boolean;
   // The caller target this belongs to, not the entry it reached: a fresh word
   // stays `undefined` across a swap, because the entry is still this
   // session's own.
@@ -83,6 +84,11 @@ const isDeadSlot = (error: unknown): boolean =>
   error instanceof UploadError &&
   error.code !== undefined &&
   DEAD_SLOT_CODES.has(error.code);
+
+// The originals bucket refuses to overwrite. A slot's key is unique, so an
+// object already there is this upload, stored by a PUT whose answer was lost.
+const isAlreadyStored = (error: unknown): boolean =>
+  error instanceof UploadError && error.code === 'ObjectLockedByBucketPolicy';
 
 const SETTLING_PHASES: ReadonlySet<ComposePhase> = new Set([
   'creating',
@@ -235,7 +241,9 @@ export const useMediaUpload = () => {
     progress.value = 0;
     errorMessage.value = undefined;
     errorCode.value = undefined;
-    if (resumeFrom !== null) resumeFrom = { ...resumeFrom, upload: null };
+    if (resumeFrom !== null) {
+      resumeFrom = { ...resumeFrom, upload: null, isStored: false };
+    }
   };
 
   // Answers a different question from isCancelled: not "is this run over?"
@@ -326,7 +334,7 @@ export const useMediaUpload = () => {
         if (isCancelled(run)) {
           return discardRun(run, opened.entryId, isOwnEntry);
         }
-        pending = { ...opened, openedFor: attachTo };
+        pending = { ...opened, isStored: false, openedFor: attachTo };
         resumeFrom = pending;
       } catch (error) {
         // A re-mint that fails still leaves the entry an earlier run created,
@@ -351,35 +359,39 @@ export const useMediaUpload = () => {
       return { entryId };
     }
 
-    phase.value = 'uploading';
-    progress.value = 0;
-    try {
-      await putWithProgress(
-        slot,
-        file,
-        (pct) => {
-          if (!isCancelled(run)) progress.value = pct;
-        },
-        (xhr) => {
-          uploads.set(run, xhr);
-        },
-      );
-    } catch (error) {
-      if (!isCancelled(run)) {
-        if (error instanceof UploadAbort) {
-          phase.value = 'idle';
-          return null;
+    if (!pending.isStored) {
+      phase.value = 'uploading';
+      progress.value = 0;
+      try {
+        await putWithProgress(
+          slot,
+          file,
+          (pct) => {
+            if (!isCancelled(run)) progress.value = pct;
+          },
+          (xhr) => {
+            uploads.set(run, xhr);
+          },
+        );
+      } catch (error) {
+        if (!isCancelled(run) && !isAlreadyStored(error)) {
+          if (error instanceof UploadAbort) {
+            phase.value = 'idle';
+            return null;
+          }
+          if (isDeadSlot(error)) {
+            resumeFrom = { ...pending, upload: null };
+          }
+          return fail(error, 'The upload did not finish.');
         }
-        if (isDeadSlot(error)) {
-          resumeFrom = { entryId, upload: null, openedFor: attachTo };
-        }
-        return fail(error, 'The upload did not finish.');
+      } finally {
+        uploads.delete(run);
       }
-    } finally {
-      uploads.delete(run);
     }
 
     if (isCancelled(run)) return discardRun(run, entryId, isOwnEntry);
+
+    if (resumeFrom === pending) resumeFrom = { ...pending, isStored: true };
 
     phase.value = 'finalizing';
     try {

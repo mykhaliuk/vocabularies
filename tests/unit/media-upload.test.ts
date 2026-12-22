@@ -314,7 +314,7 @@ describe('create path', () => {
     expect(sequence()).toEqual(['POST /api/entries']);
   });
 
-  test('retrying after a failed confirm reuses the entry and slot', async () => {
+  test('retrying after a failed confirm sends no bytes again', async () => {
     const upload = useMediaUpload();
     const input = composeInput({ file: audioFile() });
     failing.add('/api/media/confirm');
@@ -327,10 +327,8 @@ describe('create path', () => {
     const retry = await upload.submit(input, { entryId: undefined });
 
     expect(retry).toEqual({ entryId: ENTRY_ID });
-    expect(sequence()).toEqual([
-      `PUT ${UPLOAD_URL}`,
-      'POST /api/media/confirm',
-    ]);
+    expect(sequence()).toEqual(['POST /api/media/confirm']);
+    expect(bodyOf('/api/media/confirm')).toEqual({ key: SLOT.key });
   });
 
   test('retrying after a failed upload reuses the entry and slot', async () => {
@@ -374,6 +372,27 @@ describe('create path', () => {
       `PUT ${UPLOAD_URL}`,
       'POST /api/media/confirm',
     ]);
+  });
+
+  test('swap() after a failed confirm sends the next file', async () => {
+    const upload = useMediaUpload();
+    failing.add('/api/media/confirm');
+    await upload.submit(composeInput({ file: audioFile() }), {
+      entryId: undefined,
+    });
+
+    failing.clear();
+    requests.length = 0;
+    upload.swap();
+    const next = audioFile();
+    await upload.submit(composeInput({ file: next }), { entryId: undefined });
+
+    expect(sequence()).toEqual([
+      `POST /api/entries/${ENTRY_ID}/media`,
+      `PUT ${UPLOAD_URL}`,
+      'POST /api/media/confirm',
+    ]);
+    expect(bodyOf(UPLOAD_URL)).toBe(next);
   });
 
   test('swap() then keeping without a file adds no second word', async () => {
@@ -758,6 +777,27 @@ describe('a refused PUT', () => {
     ]);
   });
 
+  test('confirms the stored bytes when a retry finds them locked', async () => {
+    const upload = useMediaUpload();
+    failing.add(UPLOAD_URL);
+    expect(await keep(upload)).toBeNull();
+
+    failing.clear();
+    refusals.set(UPLOAD_URL, {
+      status: 409,
+      body: refusalBody('ObjectLockedByBucketPolicy'),
+    });
+    requests.length = 0;
+    const retry = await keep(upload);
+
+    expect(retry).toEqual({ entryId: ENTRY_ID });
+    expect(upload.phase.value).toBe('done');
+    expect(sequence()).toEqual([
+      `PUT ${UPLOAD_URL}`,
+      'POST /api/media/confirm',
+    ]);
+  });
+
   test('a dropped connection carries no code at all', async () => {
     const upload = useMediaUpload();
     failing.add(UPLOAD_URL);
@@ -882,10 +922,8 @@ describe('attach path', () => {
     const retry = await upload.submit(input, { entryId: ENTRY_ID });
 
     expect(retry).toEqual({ entryId: ENTRY_ID });
-    expect(sequence()).toEqual([
-      `PUT ${UPLOAD_URL}`,
-      'POST /api/media/confirm',
-    ]);
+    expect(sequence()).toEqual(['POST /api/media/confirm']);
+    expect(bodyOf('/api/media/confirm')).toEqual({ key: SLOT.key });
   });
 
   test('reports a failed attach with its own message', async () => {
