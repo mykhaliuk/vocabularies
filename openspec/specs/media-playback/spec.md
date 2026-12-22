@@ -14,11 +14,6 @@ a stale signature and the client SHALL resolve a fresh URL and retry once. A
 second failure within the same attempt SHALL NOT trigger another resolve: the
 client MUST stop and report the media as unavailable.
 
-An attempt begins when the person asks for playback, and only that restores
-the allowance. Playback starting MUST NOT restore it — otherwise media that
-plays and then fails would refill the allowance on every cycle and retry
-without bound.
-
 #### Scenario: A stale signature recovers on the one refresh
 
 - **WHEN** playback fails once because the signed URL has expired
@@ -34,13 +29,6 @@ without bound.
 - **AND** it issues no further playback or entry requests until the person
   asks again
 
-#### Scenario: Media that plays and then fails is bounded too
-
-- **WHEN** the media starts producing output and then fails, repeatedly — a
-  truncated or corrupt clip, or a connection lost mid-stream
-- **THEN** the refreshes stay bounded exactly as they are for media that never
-  played at all, because having played earns no further allowance
-
 #### Scenario: Several players on screen do not multiply requests
 
 - **WHEN** more than one entry with unplayable media is asked to play
@@ -48,12 +36,25 @@ without bound.
   total number of requests stays proportional to the number of times the person
   asked
 
+### Requirement: Only the person asking restores the refresh allowance
+
+An attempt begins when the person asks for playback, and only that restores
+the allowance. Playback starting MUST NOT restore it — otherwise media that
+plays and then fails would refill the allowance on every cycle and retry
+without bound.
+
+#### Scenario: Media that plays and then fails is bounded too
+
+- **WHEN** the media starts producing output and then fails, repeatedly — a
+  truncated or corrupt clip, or a connection lost mid-stream
+- **THEN** the refreshes stay bounded exactly as they are for media that never
+  played at all, because having played earns no further allowance
+
 ### Requirement: Asking again really tries again
 
 When the person asks for playback after the media was reported unavailable,
 the client SHALL make a genuine further attempt — obtaining a freshly signed
-URL and loading it — rather than replaying the source that already failed. The
-new attempt is bounded by the same single refresh.
+URL and loading it — rather than replaying the source that already failed.
 
 This is a requirement and not an implementation detail because a media element
 that has already failed will not reload on its own: handed back to it, a
@@ -65,6 +66,11 @@ stays dead for as long as it is on screen.
 - **WHEN** the media was reported unavailable, the underlying cause is then
   resolved, and the person asks for playback again
 - **THEN** playback succeeds
+
+### Requirement: A further attempt has the same bound
+
+The new attempt that a repeated request starts SHALL be bounded by the same
+single refresh as the first attempt.
 
 #### Scenario: A second request against still-broken media stays bounded
 
@@ -101,10 +107,6 @@ from its start to its end, within the player's visible width in every player
 variant and at every width the player can be given. No part of the waveform
 MAY be cut off by the player's bounds.
 
-The bars SHALL be scaled so that the clip's loudest moment renders at full
-height, and a single short transient MUST NOT reduce the rest of the clip to
-a near-flat line.
-
 The played portion of the waveform SHALL advance in step with playback, so a
 bar is shown as played when playback has reached the moment it represents.
 
@@ -118,6 +120,12 @@ bar is shown as played when playback has reached the moment it represents.
 
 - **WHEN** the player is rendered narrower than its maximum width
 - **THEN** every bar is still inside the player's visible width
+
+### Requirement: The waveform is scaled to the clip's loudest moment
+
+The bars SHALL be scaled so that the clip's loudest moment renders at full
+height, and a single short transient MUST NOT reduce the rest of the clip to
+a near-flat line.
 
 #### Scenario: One transient does not flatten the speech
 

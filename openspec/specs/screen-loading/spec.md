@@ -49,10 +49,6 @@ answers before or after the screen appears:
 
 - a 401 SHALL hand the person to sign-in, without first showing any claim
   about the word or the account;
-- on the word detail screen, a word that is gone or was never askable SHALL
-  read that the word is not here any more, with no offer to try again;
-- on the word detail screen, a transient failure (a 5xx, a network failure, a
-  408 or a 429) SHALL offer to try again;
 - on account settings, any other failure SHALL end on the application's error
   page.
 
@@ -62,6 +58,21 @@ answers before or after the screen appears:
   appeared
 - **THEN** the person lands on sign-in, and no "not here" or "try again" copy is
   shown on the way
+
+#### Scenario: The session ends while account settings load
+
+- **WHEN** the profile request answers 401 after account settings have appeared
+- **THEN** the person lands on sign-in
+
+### Requirement: A word that does not load says whether to try again
+
+Whether the word's request answers before or after the word detail screen
+appears:
+
+- a word that is gone or was never askable SHALL read that the word is not
+  here any more, with no offer to try again;
+- a transient failure (a 5xx, a network failure, a 408 or a 429) SHALL offer
+  to try again.
 
 #### Scenario: The word was deleted before it loaded
 
@@ -75,8 +86,3 @@ answers before or after the screen appears:
 - **WHEN** the word's request fails with a 5xx after the word detail screen has
   appeared
 - **THEN** the screen says the word could not be loaded and offers to try again
-
-#### Scenario: The session ends while account settings load
-
-- **WHEN** the profile request answers 401 after account settings have appeared
-- **THEN** the person lands on sign-in
