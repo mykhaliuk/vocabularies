@@ -59,7 +59,7 @@
     "@fontsource-variable/caveat": "^5.3.1",
     "@fontsource-variable/rubik": "^5.3.1",
     "@neondatabase/serverless": "^0.10.4",
-    "@nuxtjs/i18n": "10.4.0",
+    "@nuxtjs/i18n": "10.8.0",
     "@sentry/nuxt": "^9.47.2",
     "@upstash/qstash": "^2.13.0",
     "@upstash/ratelimit": "^2.2.4",
@@ -76,15 +76,15 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@fission-ai/openspec": "1.9.0",
+    "@fission-ai/openspec": "1.17.0",
     "@nuxt/fonts": "^0.14.0",
     "@playwright/test": "~1.60.0",
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
-    "drizzle-kit": "^0.28.1",
-    "oxfmt": "^0.47.0",
-    "oxlint": "^0.13.2",
+    "drizzle-kit": "^0.31.11",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^0.18.1",
     "playwright": "~1.60.0",
     "typescript": "^5.9.3",
     "vue-tsc": "^3.4.4"
