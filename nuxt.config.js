@@ -177,6 +177,10 @@ export default defineNuxtConfig({
       // plan-dependent — the VKB-63 spike verifies it on a real deploy.
       functions: {
         maxDuration: 300,
+        // Next to Neon (eu-central-1) and R2 (EEUR).
+        regions: ['fra1'],
+        // Nitro picks its own version and stops at Node 22.
+        runtime: 'nodejs24.x',
       },
     },
   },
@@ -188,6 +192,9 @@ export default defineNuxtConfig({
     ...landingPrerenderRules(),
   },
   sentry: {
+    // Without this nothing loads sentry.server.config, and server errors are
+    // lost: a Vercel function has no `node --import` start command.
+    autoInjectServerSentry: 'top-level-import',
     // Upload source maps during the deploy build only when the auth token is
     // present (set SENTRY_AUTH_TOKEN + SENTRY_ORG + SENTRY_PROJECT in the
     // Vercel env). Local / token-less builds skip upload, so dev stays fast and
@@ -275,25 +282,9 @@ export default defineNuxtConfig({
     },
   },
   runtimeConfig: {
-    appEnv: process.env.APP_ENV ?? 'local',
-    appUrl: process.env.APP_URL ?? 'http://localhost:3000',
-    dbDriver: process.env.DB_DRIVER ?? 'pg',
-    databaseUrl: process.env.DATABASE_URL ?? '',
-    databaseUrlUnpooled: process.env.DATABASE_URL_UNPOOLED ?? '',
-    s3Endpoint: process.env.S3_ENDPOINT ?? '',
-    s3Region: process.env.S3_REGION ?? 'auto',
-    s3MediaAccessKeyId: process.env.S3_MEDIA_ACCESS_KEY_ID ?? '',
-    s3MediaSecretAccessKey: process.env.S3_MEDIA_SECRET_ACCESS_KEY ?? '',
-    s3OriginalsAccessKeyId: process.env.S3_ORIGINALS_ACCESS_KEY_ID ?? '',
-    s3OriginalsSecretAccessKey:
-      process.env.S3_ORIGINALS_SECRET_ACCESS_KEY ?? '',
-    s3ForcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
-    resendApiKey: process.env.RESEND_API_KEY ?? '',
-    emailFrom: process.env.EMAIL_FROM ?? '',
-    upstashRedisRestUrl: process.env.UPSTASH_REDIS_REST_URL ?? '',
-    upstashRedisRestToken: process.env.UPSTASH_REDIS_REST_TOKEN ?? '',
-    jwtSecret: process.env.JWT_SECRET ?? '',
-    sentryDsn: process.env.SENTRY_DSN ?? '',
+    // Public values only. Nitro writes this object into the server bundle at
+    // build time, so a secret here ends up in the build output. Server code
+    // reads secrets from process.env.
     public: {
       appEnv: process.env.APP_ENV ?? 'local',
       appUrl: process.env.APP_URL ?? 'http://localhost:3000',
