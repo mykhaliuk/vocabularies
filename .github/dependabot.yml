@@ -1,0 +1,35 @@
+# GitHub has no security updates for bun, so these monthly version updates are
+# the only automatic ones. The alerts stay on. Major versions are done by hand.
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+    groups:
+      # A new Nuxt or Playwright minor has broken the build or the e2e browsers
+      # before, so each gets its own pull request.
+      playwright:
+        patterns: ['playwright', '@playwright/*']
+      dependencies:
+        patterns: ['*']
+        exclude-patterns: ['nuxt', 'playwright', '@playwright/*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
