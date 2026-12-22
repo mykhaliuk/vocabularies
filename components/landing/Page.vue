@@ -90,7 +90,7 @@ useHead({
     // Derived from the roster so a new locale can't be silently dropped
     // from the hreflang cluster.
     ...LANDING_LOCALES.map((code) => ({
-      rel: 'alternate',
+      rel: 'alternate' as const,
       hreflang: code,
       href: toAbsolute(LANDING_LOCALE_PATHS[code]),
     })),

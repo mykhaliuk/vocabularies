@@ -67,7 +67,6 @@ const goBack = () => {
   height: 54px;
   background: var(--bar-bg);
   backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
   border-bottom: 1px solid var(--hairline);
 }
 

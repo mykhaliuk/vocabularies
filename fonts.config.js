@@ -22,6 +22,7 @@ export const FONT_SUBSETS = ['latin', 'cyrillic'];
 // `families.find(f => f.name === …)` and silently ignores every later entry
 // with the same name. That used to be a rule a check enforced; now the shape
 // makes it unsayable.
+/** @type {FontFamily[]} */
 export const FONT_FAMILIES = [
   {
     name: 'Rubik',
@@ -52,7 +53,8 @@ export const PUBLIC_FONT_BASE = '/fonts';
 
 /**
  * @typedef {{ name: string, package: string, sources: string[],
- *   subsets: string[], styles: string[], weights: number[] }} FontFamily
+ *   subsets: string[], styles: ('normal' | 'italic')[],
+ *   weights: number[] }} FontFamily
  * @typedef {{ file: string, subset: string, style: string, weight: string,
  *   display: string, unicodeRange: string | null }} FontFace
  */

@@ -76,7 +76,6 @@ const tabs = computed(() => [
   border-radius: var(--r-pill);
   background: color-mix(in oklch, var(--surface) 80%, transparent);
   backdrop-filter: blur(20px) saturate(1.6);
-  -webkit-backdrop-filter: blur(20px) saturate(1.6);
   box-shadow: var(--shadow-lg);
 }
 

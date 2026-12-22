@@ -543,7 +543,6 @@ const onPrimary = async () => {
   background: var(--scrim);
   opacity: 0;
   backdrop-filter: blur(0);
-  -webkit-backdrop-filter: blur(0);
   transition:
     opacity var(--dur-base) var(--ease-out),
     backdrop-filter var(--dur-base);
@@ -551,7 +550,6 @@ const onPrimary = async () => {
 .compose--open .compose__scrim {
   opacity: 1;
   backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
 }
 
 .compose__sheet {
