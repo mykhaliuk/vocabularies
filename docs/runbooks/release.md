@@ -33,6 +33,13 @@ Why a release looks like this: ADR-0022. Production is
 
 A failed build changes nothing for people: the previous deployment stays live.
 
+If `bun install` fails on Vercel after a dependency update but CI is green, the
+restored build cache is the first suspect. Open the failed deployment, choose
+Redeploy, clear "Use existing Build Cache" and keep its environment: Preview
+for `dev`, Production for `main`. Seen on 2026-12-22 with `nuxt prepare` and
+`No "exports" main defined` in `estree-walker`; the same commit built without
+the cache.
+
 ## Roll back
 
 Vercel → Deployments → the previous production deployment → Instant Rollback.
