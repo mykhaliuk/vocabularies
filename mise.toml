@@ -1,0 +1,15 @@
+# Operator CLIs for this project's infrastructure. mise activates them only
+# inside this directory. Node comes from .nvmrc. CI and Vercel do not read this.
+[tools]
+gh = "2.108.0"
+aws-cli = { version = "2.44.5", symlink_bins = "true" }
+sentry-cli = "3.8.4"
+"npm:neonctl" = "9.22.5"
+"npm:@upstash/cli" = "1.9.0"
+"npm:resend-cli" = "2.34.1"
+# Vercel publishes from a private repo without npm provenance, which fails
+# mise's no-downgrade trust check: github.com/vercel/vercel/issues/17408
+"npm:vercel" = { version = "69.6.0", trust_policy_excludes = [
+  "vercel@>=58.5.1",
+  "@vercel/*",
+] }
