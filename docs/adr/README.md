@@ -92,3 +92,6 @@ Format: `NNNN-short-slug.md`, template in [0000-template.md](0000-template.md).
 - [ADR-0024](0024-words-on-the-device.md) — the device keeps a full, disposable
   copy of the words for as long as the session lives; the worker stores no answers
   of the API any more
+- [ADR-0025](0025-moments-on-the-device.md) — the device keeps the files of the 100
+  newest moments, at most 50 MB, for as long as it keeps the words; the page plays
+  them, not the worker
