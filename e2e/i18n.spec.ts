@@ -54,6 +54,10 @@ test.describe('locale auto-detect', () => {
 });
 
 test.describe('locale switcher persistence', () => {
+  // Once the worker claims the page it makes the API requests itself, and
+  // page.route() does not see them.
+  test.use({ serviceWorkers: 'block' });
+
   test('switching to Ukrainian on /me sets the cookie and survives a reload', async ({
     page,
   }) => {
@@ -70,13 +74,13 @@ test.describe('locale switcher persistence', () => {
         },
       }),
     );
+    await page.route('**/api/entries', (route) =>
+      route.fulfill({ json: { entries: [], nextCursor: null } }),
+    );
     await page.goto('/login');
-    // Vue attaches __vue_app__ to the mount container only once hydration
-    // completes, which lands after the load event — wait for it.
-    await page.waitForFunction(() => {
-      const root = document.querySelector('#__nuxt');
-      return root !== null && '__vue_app__' in root;
-    });
+    // /login sends a signed-in user to /feed. A push before that redirect
+    // lands is cancelled by it.
+    await expect(page).toHaveURL(/\/feed$/);
     await page.evaluate(() => {
       // The router push is the only auth-free path onto /me.
       const root = document.querySelector('#__nuxt') as Element & {
