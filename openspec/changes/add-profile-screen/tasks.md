@@ -15,8 +15,9 @@
 
 ## 4. The end of `/me`
 
-- [ ] 4.1 `pages/me.vue` redirects to `/profile`; remove its unused copy and the debug button; if S1 landed first, add `/me` to the screens in `service-worker/sw.js` in the same commit
-- [ ] 4.2 Move the specs that open `/me` to `/profile`, with the offline language switch of S1 if it landed first
+- [ ] 4.1 Delete `pages/me.vue` and its unused copy; the "continue" link of the confirmation page goes to `/feed`
+- [ ] 4.2 Move the specs that open `/me` to `/profile`, with the offline language switch of S1 if it landed first; the same in `e2e/local/`, and correct the comments that name `/me`
+- [ ] 4.3 `pages/dev/tools.vue` with the test error button, closed in production
 
 ## 5. Tests and check
 

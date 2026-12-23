@@ -8,9 +8,8 @@ S1 is the change `open-app-offline`. It also changes sign-out and `/me`.
 2. The S1 session confirmed this split on 2026-12-23. Either change can land
    first after the extraction.
 3. S1 task 3.1 (a load with no answer) moves to this change, on `/profile`.
-4. The commit that makes `/me` a redirect also adds `/me` to the list of offline
-   screens in `service-worker/sw.js`, if S1 landed first. That one line is the
-   only edit here in a file that S1 owns. If S1 lands second, S1 adds it.
+4. `/me` does not exist after this change, so S1 needs no rule for it in its
+   list of offline screens.
 5. S1 gives `useSession.ts` a function for "this device is signed out". On a
    401, `useProfile()` calls it before `/login`. Until it exists, a 401 only
    goes to `/login`.
@@ -49,16 +48,15 @@ Three languages and three themes fit on one screen as groups of buttons. A
 screen for each would add a tap and a load. The people and collections rows
 will be links, because they have content of their own.
 
-### `/me` is a redirect page
+### `/me` is deleted, not redirected
 
-`pages/me.vue` keeps the route and redirects in its page meta, so it works for
-a server load and for a navigation inside the app. A deletion would need
-changes in the callback and the confirmation page for no gain.
+A redirect would serve only old bookmarks, and there are none: the owner is the
+only user. A redirect with no visitors is code that nobody can explain later.
 
-### The debug button goes
+### Test tools have their own page
 
-It is developer chrome on a screen for people. `/api/dev/error` gets a
-`graph-allow-orphan` note.
+The test error button is developer chrome on a screen for people.
+`/dev/tools` uses the same production guard as `/dev/media-spike`.
 
 ### A lost network and a server error look the same to the person
 

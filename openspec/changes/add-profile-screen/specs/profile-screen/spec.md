@@ -109,11 +109,12 @@ the request fails.
 - **WHEN** the person signs out and the request fails
 - **THEN** no words of that person stay in the caches or the memory of the app
 
-### Requirement: The old account address leads to the profile
+### Requirement: Every sign-in leads to the feed
 
-`/me` SHALL lead to the profile tab.
+A completed sign-in SHALL lead to the feed. The page that shows the
+confirmation code SHALL offer the feed to a person who stays in that browser.
 
-#### Scenario: An old link
+#### Scenario: The person stays in the browser
 
-- **WHEN** a signed-in person opens `/me`
-- **THEN** the profile tab opens
+- **WHEN** the person follows "continue" on the page with the confirmation code
+- **THEN** the feed opens

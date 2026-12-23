@@ -19,8 +19,13 @@ The profile tab shows, from top to bottom:
    control for it.
 4. **Sign out.**
 
-`/me` becomes a redirect to `/profile`. The links to it from the magic-link
-callback and the confirmation page stay as they are.
+`/me` is removed, with no redirect. The owner has no bookmark to it, and only
+two links lead there: the placeholder on the profile tab, which this change
+replaces, and "continue" on the page with the confirmation code. That link goes
+to the feed, like every other sign-in.
+
+The button that sends a test error moves to a new page, `/dev/tools`. Like
+`/dev/media-spike`, it does not exist in production.
 
 The theme control and the word count are proposals. The owner did not name
 them.
@@ -81,11 +86,11 @@ say that sign-out needs a network.
 - New: `composables/useSignOut.ts`, `composables/useProfile.ts`, components
   under `components/profile/`, `countOwnEntries` in `server/domain/entries.ts`,
   `GET /api/entries/count`, authed e2e specs.
-- Changed: `pages/profile.vue`, `pages/me.vue` (redirect), the locale files, the
+- Changed: `pages/profile.vue`, `server/utils/confirm-page.ts` (one link), the locale files, the
   specs that open `/me`, the capability graph, ROADMAP.md.
-- Removed: the debug button. `/api/dev/error` stays and is opened by hand.
+- New for development: `pages/dev/tools.vue`.
+- Removed: `pages/me.vue`.
 - No migration, no new dependency.
 - Not changed: `middleware/auth.ts`, `composables/useSession.ts`,
-  `components/landing/Page.vue`, `pages/login.vue`. S1 owns them.
-- `service-worker/sw.js`: at most one line, `/me` in the list of offline
-  screens, and only if S1 lands first.
+  `service-worker/`, `components/landing/Page.vue`, `pages/login.vue`. S1 owns
+  them.
