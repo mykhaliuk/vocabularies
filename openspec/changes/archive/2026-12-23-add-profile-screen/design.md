@@ -11,30 +11,23 @@ S1 is the change `open-app-offline`. It also changes sign-out and `/me`.
 4. `/me` does not exist after this change, so S1 needs no rule for it in its
    list of offline screens.
 5. S1 gives `useSession.ts` a function for "this device is signed out". On a
-   401, `useProfile()` calls it before `/login`. Until it exists, a 401 only
-   goes to `/login`.
+   401, `useProfile()` calls it before `/login`. Until it exists, a 401 clears
+   the feed words from memory and goes to `/login`. The worker's one-hour API
+   cache stays until S1 clears it.
 6. This change owns the `screen-loading` delta. A full load that the server does
    not answer in time belongs to the `offline-launch` spec of S1.
 
 ## Decisions
 
-### Two requests
+### Identity stays on `GET /api/me`
 
-`GET /api/me` gives the name, the email and `hasAvatar`. The service worker
-never caches it, and this change keeps that rule. `GET /api/entries/count`
-gives the word count. Its failure hides only the count.
-
-Rejected: one route with everything. Outside `/api/me` it would put the name
-and email in the one-hour API cache. Inside, it would add a count query to the
-request that every guarded navigation makes.
-
-The count includes all entries of the owner, also those with media in process.
-`entries_owner_created_idx` covers it.
+It gives the name, the email and `hasAvatar`. The service worker never caches
+it, and this change keeps that rule. No new route is needed.
 
 ### One composable owns the data
 
-`useProfile()` holds the identity, the photo URL and the count, and it does the
-name and photo changes. No component calls the network, so S2 replaces the
+`useProfile()` holds the identity and the photo URL, and it does the name and
+photo changes. No component calls the network, so S2 replaces the
 inside of one file. It keeps the last good answer in its own ref, because a
 failed refresh of `useFetch` resets `data`.
 
@@ -53,11 +46,10 @@ will be links, because they have content of their own.
 A redirect would serve only old bookmarks, and there are none: the owner is the
 only user. A redirect with no visitors is code that nobody can explain later.
 
-### The test error route is deleted with its button
+### The test error route stays without its button
 
-The button is the only caller of `/api/dev/error`. The route has a production
-guard and a unit test for that guard, and both exist only because the route
-does.
+Only the route is in use, by hand. It has a `graph-allow-orphan` note, because
+no client calls it.
 
 ### A lost network and a server error look the same to the person
 
@@ -69,5 +61,3 @@ again. The tests cover both.
 
 - `useTheme` keeps its state per component. Only one control is on the screen,
   so two controls cannot disagree.
-- The word count can be up to one hour old on a slow or absent network, because
-  the worker caches it. Sign-out clears that cache.

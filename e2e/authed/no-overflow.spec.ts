@@ -14,15 +14,13 @@ test('no authed screen scrolls horizontally', async ({ authedPage }) => {
   expect(created.status()).toBe(201);
   const { entry } = (await created.json()) as { entry: { id: string } };
 
-  // Every authed screen: the four `middleware: 'auth'` pages, the account
-  // settings screen (guards itself via its own /login redirect), and the
-  // detail page for the entry created above.
+  // Every authed screen: the four `middleware: 'auth'` pages and the detail
+  // page for the entry created above.
   const screens = [
     '/feed',
     '/discover',
     '/profile',
     '/saved',
-    '/me',
     `/entries/${entry.id}`,
   ];
   for (const screen of screens) {

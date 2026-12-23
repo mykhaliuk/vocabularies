@@ -1,4 +1,4 @@
-import { expect, settleHydration, test } from './fixtures';
+import { expect, settleHydration, test, wordsInMemory } from './fixtures';
 import type { Page } from '@playwright/test';
 
 const PRIVATE_CACHES = ['vocabu-api', 'vocabu-avatars'];
@@ -17,17 +17,6 @@ const remainingPrivateCaches = (page: Page) =>
     return names.filter((name) => present.includes(name));
   }, PRIVATE_CACHES);
 
-const wordsInMemory = (page: Page) =>
-  page.evaluate(() => {
-    const root = document.querySelector('#__nuxt') as Element & {
-      __vue_app__: {
-        $nuxt: { payload: { state: Record<string, unknown[] | undefined> } };
-      };
-    };
-    const { state } = root.__vue_app__.$nuxt.payload;
-    return state['$sfeed-cache-entries']?.length ?? 0;
-  });
-
 // Reached by taps only: a page load would empty the memory under test.
 const openSettingsWithWordInMemory = async (page: Page) => {
   const created = await page.request.post('/api/entries', {
@@ -38,8 +27,8 @@ const openSettingsWithWordInMemory = async (page: Page) => {
   await expect(page.getByText('bapple')).toBeVisible();
   await settleHydration(page);
   await page.getByRole('link', { name: 'Profile' }).click();
-  await page.getByRole('link', { name: /account settings/i }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit name' })).toBeVisible();
   expect(await wordsInMemory(page)).toBe(1);
   await seedPrivateCaches(page);
 };

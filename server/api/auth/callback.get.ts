@@ -81,7 +81,7 @@ export default defineEventHandler(async (event) => {
   // PWA cannot receive the session until that code is entered on it. This is
   // what closes the session-fixation hole (ADR-0008): an attacker who holds the
   // poll key never sees this page, so cannot confirm. Fail-open: the browser
-  // sign-in already succeeded, so on any failure fall through to /me — never
+  // sign-in already succeeded, so on any failure fall through to /feed — never
   // block it.
   let armedCode: string | undefined;
   if (consumed.pollKeyHash && clickerUserId) {
@@ -102,7 +102,7 @@ export default defineEventHandler(async (event) => {
       if (armed) armedCode = code;
     } catch (error) {
       console.error(
-        '[auth.callback] confirm-code arm failed (falling back to /me)',
+        '[auth.callback] confirm-code arm failed (falling back to /feed)',
         error,
       );
     }

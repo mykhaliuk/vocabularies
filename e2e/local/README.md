@@ -31,12 +31,12 @@ That runs `infra:up` (OrbStack Postgres + MinIO) and then, under the local env,
 3. runs `poll-claim.client.mjs` — the Playwright cross-jar scenario: a forced
    standalone context sends + persists a poll key, a separate context opens the
    emailed link, and the first context's poll readies, receives its own
-   distinct cookie, navigates to `/me`, and clears the key; plus a cold-start
+   distinct cookie, navigates to `/feed`, and clears the key; plus a cold-start
    resume case,
 4. runs `poll-entry.client.mjs` — the VKB-70 QA fixes (entry routing + code-field
    UX): a signed-out forced-standalone context redirects `/` and `/fr` to
-   `/login`, while a signed-in one resolves `/` to `/me` and an authenticated
-   visitor on `/login` is sent to `/me`; `/login` shows the confirmation-code
+   `/login`, while a signed-in one resolves `/` to `/feed` and an authenticated
+   visitor on `/login` is sent to `/feed`; `/login` shows the confirmation-code
    field immediately on send; and a failed confirm never strands — both a submit
    before the link is opened and a claim locked by burning the 3-attempt cap keep
    the code screen, the honest guidance message, a reachable "ask for a new link",

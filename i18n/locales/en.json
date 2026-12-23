@@ -237,46 +237,36 @@
     },
     "profile": {
       "pageTitle": "Profile · Vocabu",
-      "placeholder": "Your profile is on its way.",
-      "accountSettings": "Account settings"
+      "loading": "Loading your profile…",
+      "loadError": "We couldn't get your name and photo just now. Everything below still works.",
+      "name": {
+        "title": "Name",
+        "edit": "Edit name",
+        "placeholder": "What should we call you?",
+        "save": "Save",
+        "cancel": "Cancel",
+        "error": "Couldn't save your name. Try again."
+      },
+      "photo": {
+        "change": "Change photo",
+        "uploading": "Uploading…",
+        "invalidType": "Only PNG or JPEG photos work here.",
+        "error": "Couldn't save your photo. Try again."
+      },
+      "language": {
+        "title": "Language",
+        "error": "Couldn't switch the language. Try again."
+      },
+      "theme": {
+        "title": "Theme",
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "signOut": "Sign out",
+      "signingOut": "Signing out…",
+      "signOutError": "Couldn't reach the server to sign out."
     }
-  },
-  "me": {
-    "pageTitle": "My profile · Vocabu",
-    "loading": "loading your profile…",
-    "backToFeed": "Back to the feed",
-    "greeting": "Hello, {name}",
-    "emailLabel": "email: {email}",
-    "name": {
-      "title": "Name",
-      "placeholder": "What should we call you?",
-      "save": "Save",
-      "saved": "Saved.",
-      "error": "Couldn't save your name. Try again."
-    },
-    "avatar": {
-      "title": "Avatar",
-      "alt": "Avatar",
-      "empty": "No avatar yet.",
-      "uploading": "Uploading…",
-      "loadError": "Failed to load avatar",
-      "invalidType": "Only PNG or JPEG.",
-      "uploadError": "Upload failed."
-    },
-    "debug": {
-      "title": "Debug",
-      "trigger": "Trigger test error",
-      "sending": "sending…",
-      "unexpected": "unexpected: did not throw",
-      "triggered": "triggered (HTTP {code})"
-    },
-    "language": {
-      "title": "Language",
-      "error": "Couldn't switch the language. Try again."
-    },
-    "signOut": "Sign out",
-    "signingOut": "Signing out…",
-    "logoutError": "Logout request failed; navigating anyway."
   },
   "offline": {
     "pageTitle": "Offline · Vocabu",

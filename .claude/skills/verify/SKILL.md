@@ -14,7 +14,7 @@ PORT=4173 node .output/server/index.mjs   # background it
 ```
 
 Works without Postgres/Redis env: `/` and `/offline` are prerendered,
-`/login` renders; only flows that hit the DB (magic-link submit, `/me`)
+`/login` renders; only flows that hit the DB (magic-link submit, `/profile`)
 need `bun run start:local` + docker infra instead.
 
 ## Drive it

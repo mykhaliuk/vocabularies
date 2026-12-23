@@ -1,4 +1,4 @@
-No ticket yet. This is ROADMAP M20, rows 20.1a, 20.1, 20.3a and 20.3b of the
+No ticket yet. This is ROADMAP M20, rows 20.1, 20.3a and 20.3b of the
 Linear document "Roadmap M17–M22", and row 18.f of M18.
 
 ## Why
@@ -12,8 +12,7 @@ configuration branches from it.
 
 The profile tab shows, from top to bottom:
 
-1. **Who you are.** Photo or first letter, name, email, and a quiet word count
-   ("12 words"). The person changes the photo and the name here.
+1. **Who you are.** Photo or first letter, name and email. The person changes the photo and the name here.
 2. **Language.** English, French, Ukrainian.
 3. **Theme.** System, light, dark. The code exists, but only the landing has a
    control for it.
@@ -24,11 +23,9 @@ two links lead there: the placeholder on the profile tab, which this change
 replaces, and "continue" on the page with the confirmation code. That link goes
 to the feed, like every other sign-in.
 
-The button that sends a test error goes too, with its route
-`/api/dev/error`. It was there to check the Sentry setup once.
-
-The theme control and the word count are proposals. The owner did not name
-them.
+The button that sends a test error is deleted. Its route `/api/dev/error` stays:
+it is called by hand on dev to check Sentry after a deploy, and it answers 404 in
+production.
 
 ### Without a network
 
@@ -37,7 +34,6 @@ them.
 | Language, theme | They work. A language that is not on the phone yet cannot load; the screen says so. S1 puts all three on the phone |
 | Name, photo | If they are on the screen, they stay. If not, a message and "try again" take their place, inside the screen |
 | Name or photo change | It fails with a message, and the typed name stays |
-| Word count | It is left out when it is not known. Never a false zero |
 | Sign out | See the next section |
 | A cold start | The offline page, as today, until S1 |
 
@@ -48,16 +44,14 @@ the landing, but the session cookie and the session on the server stay alive.
 When the network returns, the app opens signed in again.
 
 This change keeps that behaviour and moves the code to `useSignOut.ts`, where
-S1 works on it. The owner must choose the target. The proposal: sign out on the
-phone at once, remember it there, and end the session on the server before
-anything else when the network returns. The alternative is to refuse, and to
-say that sign-out needs a network.
+S1 works on it. The target: sign out on the phone at once, remember it there, and end
+the session on the server before anything else when the network returns.
 
 ### Differences from the prototype
 
 - Settings are on the profile, not behind a gear.
-- No sentence under the name (no field for it), and no "lately" list: the feed
-  shows the same words.
+- No sentence under the name (no field for it), no word count, and no "lately"
+  list: the feed shows the same words.
 - The shared top bar stays, not "my dictionary".
 
 ## Capabilities
@@ -78,18 +72,18 @@ say that sign-out needs a network.
   would lead nowhere.
 - **The collections row.** M19.
 - **A cold start without a network, and the sign-out fix above.** S1 (VKB-130).
-- **Name, photo and count from the phone.** S2 (VKB-132).
+- **Name and photo from the phone.** S2 (VKB-132).
+- **A word count.** It needs a new route, and settings do not need it.
 - **Account deletion.** M22.
 - **A page for test tools.** One can come when there is a tool to put on it.
 
 ## Impact
 
 - New: `composables/useSignOut.ts`, `composables/useProfile.ts`, components
-  under `components/profile/`, `countOwnEntries` in `server/domain/entries.ts`,
-  `GET /api/entries/count`, authed e2e specs.
+  under `components/profile/`, authed e2e specs.
 - Changed: `pages/profile.vue`, `server/utils/confirm-page.ts` (one link), the locale files, the
   specs that open `/me`, the capability graph, ROADMAP.md.
-- Removed: `pages/me.vue`, `server/api/dev/error.get.ts` and its unit test.
+- Removed: `pages/me.vue`.
 - No migration, no new dependency.
 - Not changed: `middleware/auth.ts`, `composables/useSession.ts`,
   `service-worker/`, `components/landing/Page.vue`, `pages/login.vue`. S1 owns

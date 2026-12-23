@@ -99,7 +99,7 @@ export const useMagicLink = (options: { pollClaim?: boolean } = {}) => {
   };
 
   // Submit the confirmation code shown on the click page. On success the poll
-  // composable navigates to /me. Every failure keeps the user exactly where
+  // composable navigates to /feed. Every failure keeps the user exactly where
   // they are, with the field usable and the resend action on screen — the code
   // screen is never torn down, because the pending sign-in outlives a failed
   // confirm and a link opened afterwards can still complete it.

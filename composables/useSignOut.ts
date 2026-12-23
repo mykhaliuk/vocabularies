@@ -13,6 +13,17 @@ const purgePrivateCaches = async () => {
   }
 };
 
+// Sign-out and sign-in navigate client-side, so in-memory data would otherwise
+// survive into the next account's session.
+export const clearPrivateMemory = () => {
+  clearNuxtState(['feed-cache-entries', 'feed-cache-cursor']);
+  clearNuxtData('feed');
+  // Not clearNuxtState: the compose sheet is still mounted and reads these.
+  const { editedEntry, editedMedia } = useCompose();
+  editedEntry.value = null;
+  editedMedia.value = null;
+};
+
 export const useSignOut = () => {
   const signingOut = ref(false);
   const signOutFailed = ref(false);
@@ -30,10 +41,7 @@ export const useSignOut = () => {
       signingOut.value = false;
     }
     await purgePrivateCaches();
-    // Sign-out navigates client-side, so in-memory data would otherwise
-    // survive into the next account's session.
-    clearNuxtState(['feed-cache-entries', 'feed-cache-cursor']);
-    clearNuxtData('feed');
+    clearPrivateMemory();
     await navigateTo('/');
   };
 

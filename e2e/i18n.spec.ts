@@ -58,10 +58,10 @@ test.describe('locale switcher persistence', () => {
   // page.route() does not see them.
   test.use({ serviceWorkers: 'block' });
 
-  test('switching to Ukrainian on /me sets the cookie and survives a reload', async ({
+  test('switching to Ukrainian on /profile sets the cookie and survives a reload', async ({
     page,
   }) => {
-    // /me is session-gated and there is no DB in the e2e sandbox: an SSR
+    // /profile is session-gated and there is no DB in the e2e sandbox: an SSR
     // visit 401-redirects to /login before any browser-side mock can apply.
     // Mock /api/me and navigate client-side instead, so the fetch runs in
     // the page and the switcher UI is reachable end-to-end.
@@ -82,7 +82,7 @@ test.describe('locale switcher persistence', () => {
     // lands is cancelled by it.
     await expect(page).toHaveURL(/\/feed$/);
     await page.evaluate(() => {
-      // The router push is the only auth-free path onto /me.
+      // The router push is the only auth-free path onto /profile.
       const root = document.querySelector('#__nuxt') as Element & {
         __vue_app__: {
           config: {
@@ -90,7 +90,7 @@ test.describe('locale switcher persistence', () => {
           };
         };
       };
-      return root.__vue_app__.config.globalProperties.$router.push('/me');
+      return root.__vue_app__.config.globalProperties.$router.push('/profile');
     });
 
     const ukChip = page.getByRole('button', { name: 'Українська' });

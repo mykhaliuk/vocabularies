@@ -91,11 +91,11 @@ export const run = async ({ base, findLink }) => {
         pwaSession.value !== safariSession.value,
     );
     // The signed-in landing is /feed now, and the feed names no account.
-    // /me is where the identity is shown, and it is one tab away.
-    await pwaPage.goto(`${base}/me`);
+    // /profile is where the identity is shown, and it is one tab away.
+    await pwaPage.goto(`${base}/profile`);
     await pwaPage.waitForLoadState('networkidle');
     check(
-      'PWA /me shows the signed-in account',
+      'PWA /profile shows the signed-in account',
       (await pwaPage.getByRole('heading', { level: 1 }).innerText()).includes(
         email,
       ),

@@ -58,7 +58,7 @@ export const renderConfirmPage = (input: ConfirmPageInput): string => {
         <p style="margin:0 0 24px;font-size:16px;line-height:1.5;color:${EMAIL_BRAND.ink};">${safe.body}</p>
         <div role="status" style="font-size:40px;font-weight:700;letter-spacing:0.3em;padding:16px 0 16px 12px;color:${EMAIL_BRAND.ink};background-color:${EMAIL_BRAND.paper};border-radius:${EMAIL_BRAND.radiusBtn};">${safe.code}</div>
         <p style="margin:20px 0 24px;font-size:13px;line-height:1.5;color:${EMAIL_BRAND.inkMuted};">${safe.expiry}</p>
-        <a href="/me" style="display:inline-block;font-size:14px;font-weight:500;color:${EMAIL_BRAND.link};text-decoration:none;">${safe.continueLabel}</a>
+        <a href="/feed" style="display:inline-block;font-size:14px;font-weight:500;color:${EMAIL_BRAND.link};text-decoration:none;">${safe.continueLabel}</a>
       </div>
     </main>
   </body>

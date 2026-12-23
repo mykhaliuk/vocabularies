@@ -237,46 +237,36 @@
     },
     "profile": {
       "pageTitle": "Profil · Vocabu",
-      "placeholder": "Votre profil arrive bientôt.",
-      "accountSettings": "Réglages du compte"
+      "loading": "Chargement de votre profil…",
+      "loadError": "Impossible d'afficher votre nom et votre photo pour l'instant. Le reste fonctionne.",
+      "name": {
+        "title": "Nom",
+        "edit": "Modifier le nom",
+        "placeholder": "Comment devons-nous vous appeler ?",
+        "save": "Enregistrer",
+        "cancel": "Annuler",
+        "error": "Impossible d'enregistrer votre nom. Réessayez."
+      },
+      "photo": {
+        "change": "Changer la photo",
+        "uploading": "Envoi en cours…",
+        "invalidType": "Seules les photos PNG ou JPEG fonctionnent ici.",
+        "error": "Impossible d'enregistrer votre photo. Réessayez."
+      },
+      "language": {
+        "title": "Langue",
+        "error": "Impossible de changer de langue. Réessayez."
+      },
+      "theme": {
+        "title": "Thème",
+        "system": "Système",
+        "light": "Clair",
+        "dark": "Sombre"
+      },
+      "signOut": "Se déconnecter",
+      "signingOut": "Déconnexion…",
+      "signOutError": "Impossible de joindre le serveur pour vous déconnecter."
     }
-  },
-  "me": {
-    "pageTitle": "Mon profil · Vocabu",
-    "loading": "chargement de votre profil…",
-    "backToFeed": "Retour au fil",
-    "greeting": "Bonjour, {name}",
-    "emailLabel": "e-mail : {email}",
-    "name": {
-      "title": "Nom",
-      "placeholder": "Comment devons-nous vous appeler ?",
-      "save": "Enregistrer",
-      "saved": "Enregistré.",
-      "error": "Impossible d'enregistrer votre nom. Réessayez."
-    },
-    "avatar": {
-      "title": "Avatar",
-      "alt": "Avatar",
-      "empty": "Pas encore d'avatar.",
-      "uploading": "Envoi en cours…",
-      "loadError": "Impossible de charger l'avatar",
-      "invalidType": "PNG ou JPEG uniquement.",
-      "uploadError": "Échec de l'envoi."
-    },
-    "debug": {
-      "title": "Débogage",
-      "trigger": "Déclencher une erreur de test",
-      "sending": "envoi…",
-      "unexpected": "inattendu : aucune erreur déclenchée",
-      "triggered": "déclenchée (HTTP {code})"
-    },
-    "language": {
-      "title": "Langue",
-      "error": "Impossible de changer de langue. Réessayez."
-    },
-    "signOut": "Se déconnecter",
-    "signingOut": "Déconnexion…",
-    "logoutError": "La déconnexion a échoué ; redirection quand même."
   },
   "offline": {
     "pageTitle": "Hors ligne · Vocabu",

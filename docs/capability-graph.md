@@ -19,7 +19,7 @@ None — every route has a caller and every call resolves.
 | `POST /api/auth/magic-link` | `composables/useMagicLink.ts` | `auth.mintSigninToken` |
 | `POST /api/auth/poll` | `composables/useSigninPoll.ts` | `auth.findArmedClaim` |
 | `GET /api/cron/ratelimit-probe` | _none — invoked by Vercel Cron (vercel.json), never by a client_ | _inline_ |
-| `GET /api/dev/error` | `pages/me.vue` | _inline_ |
+| `GET /api/dev/error` | _none — called by hand to check Sentry on dev_ | _inline_ |
 | `GET /api/entries` | `pages/feed.vue` | `entries.getFeedPage` |
 | `POST /api/entries` | `composables/useMediaUpload.ts` | `entries.createEntry` |
 | `DELETE /api/entries/:id` | `composables/useMediaUpload.ts`<br>`pages/entries/[id].vue` | `entries.deleteOwnEntry` |
@@ -28,11 +28,11 @@ None — every route has a caller and every call resolves.
 | `DELETE /api/entries/:id/media` | `components/compose/Sheet.vue` | `entries.removeEntryMedia` |
 | `POST /api/entries/:id/media` | `composables/useMediaUpload.ts` | `entries.attachEntryMedia` |
 | `GET /api/health` | `pages/offline.vue` | `health.checkDbHealth` |
-| `GET /api/me` | `composables/useEntitlements.ts`<br>`composables/useSession.ts`<br>`middleware/auth.ts`<br>`pages/me.vue` | _inline_ |
-| `PATCH /api/me` | `pages/me.vue` | `profile.updateDisplayName` |
-| `POST /api/me/avatar` | `pages/me.vue` | _inline_ |
-| `GET /api/me/avatar-url` | `pages/me.vue` | _inline_ |
-| `POST /api/me/avatar/confirm` | `pages/me.vue` | `profile.confirmAvatarUpload` |
+| `GET /api/me` | `composables/useEntitlements.ts`<br>`composables/useProfile.ts`<br>`composables/useSession.ts`<br>`middleware/auth.ts` | _inline_ |
+| `PATCH /api/me` | `composables/useProfile.ts` | `profile.updateDisplayName` |
+| `POST /api/me/avatar` | `composables/useProfile.ts` | _inline_ |
+| `GET /api/me/avatar-url` | `composables/useProfile.ts` | _inline_ |
+| `POST /api/me/avatar/confirm` | `composables/useProfile.ts` | `profile.confirmAvatarUpload` |
 | `POST /api/media/confirm` | `composables/useMediaUpload.ts`<br>`pages/dev/media-spike.vue` | `media.confirmMediaUpload` |
 | `POST /api/media/process` | _none — QStash worker callback; the caller is the queue, never the client._ | `media.processUploadedMedia` |
 | `GET /api/media/status` | `pages/dev/media-spike.vue` | `media.getOwnMedia` |
@@ -72,6 +72,8 @@ placeholder awaiting its ticket.
 - `components/landing/copy.en.ts`
 - `components/landing/copy.fr.ts`
 - `components/landing/copy.uk.ts`
+- `components/profile/Identity.vue`
+- `components/profile/OptionGroup.vue`
 - `composables/useCompose.ts`
 - `composables/useEntryRemoval.ts`
 - `composables/usePwa.ts`
@@ -153,6 +155,7 @@ flowchart LR
     c_composables_useEntryPlayback_ts["composables/useEntryPlayback.ts"]
     c_composables_useMagicLink_ts["composables/useMagicLink.ts"]
     c_composables_useMediaUpload_ts["composables/useMediaUpload.ts"]
+    c_composables_useProfile_ts["composables/useProfile.ts"]
     c_composables_useSession_ts["composables/useSession.ts"]
     c_composables_useSignOut_ts["composables/useSignOut.ts"]
     c_composables_useSigninPoll_ts["composables/useSigninPoll.ts"]
@@ -160,7 +163,6 @@ flowchart LR
     c_pages_dev_media_spike_vue["pages/dev/media-spike.vue"]
     c_pages_entries__id__vue["pages/entries/[id].vue"]
     c_pages_feed_vue["pages/feed.vue"]
-    c_pages_me_vue["pages/me.vue"]
     c_pages_offline_vue["pages/offline.vue"]
   end
   subgraph transport
@@ -170,7 +172,7 @@ flowchart LR
     r_POST__api_auth_magic_link["POST /api/auth/magic-link"]
     r_POST__api_auth_poll["POST /api/auth/poll"]
     r_GET__api_cron_ratelimit_probe("GET /api/cron/ratelimit-probe")
-    r_GET__api_dev_error["GET /api/dev/error"]
+    r_GET__api_dev_error("GET /api/dev/error")
     r_GET__api_entries["GET /api/entries"]
     r_POST__api_entries["POST /api/entries"]
     r_DELETE__api_entries__id["DELETE /api/entries/:id"]
@@ -245,7 +247,6 @@ flowchart LR
   r_POST__api_auth_magic_link --> o_auth_mintSigninToken
   c_composables_useSigninPoll_ts --> r_POST__api_auth_poll
   r_POST__api_auth_poll --> o_auth_findArmedClaim
-  c_pages_me_vue --> r_GET__api_dev_error
   c_pages_feed_vue --> r_GET__api_entries
   r_GET__api_entries --> o_entries_getFeedPage
   c_composables_useMediaUpload_ts --> r_POST__api_entries
@@ -266,14 +267,14 @@ flowchart LR
   c_pages_offline_vue --> r_GET__api_health
   r_GET__api_health --> o_health_checkDbHealth
   c_composables_useEntitlements_ts --> r_GET__api_me
+  c_composables_useProfile_ts --> r_GET__api_me
   c_composables_useSession_ts --> r_GET__api_me
   c_middleware_auth_ts --> r_GET__api_me
-  c_pages_me_vue --> r_GET__api_me
-  c_pages_me_vue --> r_PATCH__api_me
+  c_composables_useProfile_ts --> r_PATCH__api_me
   r_PATCH__api_me --> o_profile_updateDisplayName
-  c_pages_me_vue --> r_POST__api_me_avatar
-  c_pages_me_vue --> r_GET__api_me_avatar_url
-  c_pages_me_vue --> r_POST__api_me_avatar_confirm
+  c_composables_useProfile_ts --> r_POST__api_me_avatar
+  c_composables_useProfile_ts --> r_GET__api_me_avatar_url
+  c_composables_useProfile_ts --> r_POST__api_me_avatar_confirm
   r_POST__api_me_avatar_confirm --> o_profile_confirmAvatarUpload
   c_composables_useMediaUpload_ts --> r_POST__api_media_confirm
   c_pages_dev_media_spike_vue --> r_POST__api_media_confirm

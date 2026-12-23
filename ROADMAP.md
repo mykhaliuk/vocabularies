@@ -21,9 +21,9 @@ Smoke-test scaffold (v0). Each milestone is independently verifiable and tagged 
 | M15 | Feed (read path)                | ✅ done    | `m15` | seeded entries render with media playback; empty state; `processing` placeholder                      |
 | M16 | Compose (write path)            | ✅ done    | `m16` | phone: compose → upload 20s video → feed shows processing → ready → plays                             |
 | M17 | Word detail + entry actions     | ✅ done    | `m17` | card → detail → edit story/speaker, replace media, correct saidAt, delete; `graph:check` green        |
-| M18 | Your people + Settings-lite     | ⏳ planned | `m18` | speaker rename/remove with snapshot policy; «Your people» screen; minimal `/settings`                 |
-| M19 | Collections + Saved tab         | ⏳ planned | `m19` | collections entity + backfill; compose chips; Saved tab tiles                                         |
-| M20 | Profile (retire `/me`)          | ⏳ planned | `m20` | profile screen with counts/people/collections; all six `/me` callers moved                            |
+| M18 | Your people                     | ⏳ planned | `m18` | speaker rename/remove with snapshot policy; «Your people» screen, linked from the profile             |
+| M19 | Collections + Saved tab         | ⏳ planned | `m19` | collections entity + backfill; compose chips; Saved tab tiles; link from the profile                  |
+| M20 | Profile (retire `/me`)          | ⏳ planned | `m20` | profile tab holds the settings (name, photo, language, theme, sign-out); `/me` deleted                |
 | M21 | Memory loop (on-this-day)       | ⏳ planned | `m21` | on-this-day band in the feed, backed by an index on (owner, month/day of said_at)                     |
 | M22 | Release readiness → v1          | ⏳ planned | `m22` | open sign-up ready: privacy, terms, account deletion; scheduled backups; PRs are back (ADR-0022)      |
 
@@ -36,7 +36,7 @@ auto-detect, lazy translation chunks, SEO tags out of the box). Locales: **En**
 - **Detection**: device locale on first visit via `Accept-Language` (SSR), then a
   cookie persists the explicit choice — mirrors the existing synchronous theme-override
   pattern in `nuxt.config.js` (`app.head.script`).
-- **App**: in-app settings switcher writes the locale cookie; `/me`, `/login`, settings
+- **App**: in-app settings switcher writes the locale cookie; `/profile`, `/login`, settings
   re-render in the chosen language. Translation messages lazy-loaded per locale.
 - **Landing (perf-preserving)**: keep it fully static — prerender one HTML per locale
   (`/`, `/fr`, `/uk`) so copy is baked in with **zero client-side translation JS**; each
@@ -105,7 +105,7 @@ Linear: VKB-63 (spike) → VKB-64 (schema/API + entitlements) → VKB-65
 M17 closed the entry lifecycle: a word can now be read, edited, corrected and
 deleted, and the profile can be renamed. What follows widens the dictionary
 around that entry — the people it quotes (M18), the collections it sits in
-(M19), the profile that sums it up (M20) and the memory loop that brings it
+(M19), the profile that holds its settings (M20) and the memory loop that brings it
 back (M21). Production went live on 2026-12-22 with M17, for the owner and
 close people, ahead of this order (ADR-0022); M22 now means ready for open
 sign-up. Milestone tickets are created

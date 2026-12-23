@@ -5,8 +5,7 @@
 A client-side navigation to the word detail screen or to the profile tab SHALL
 complete without waiting for the screen's data request. Until the data arrives,
 the screen MUST show a loading state that assistive technology announces as
-status. When the data arrives, the screen SHALL replace the loading state with
-its content without a further navigation.
+status. The content SHALL then replace it without a further navigation.
 
 A full page load that the server answers in time SHALL still deliver the screen
 with its content already rendered, with no loading state in the first paint.

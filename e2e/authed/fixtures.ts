@@ -88,7 +88,7 @@ export const findMagicLink = async (email: string, offset: number) => {
 };
 
 // Sign the page's browser context in and leave it on /feed, where the magic
-// link lands. Returns the address so a spec can assert on it (e.g. /me).
+// link lands. Returns the address so a spec can assert on it (e.g. /profile).
 export const signIn = async (page: Page, email = uniqueEmail()) => {
   // Captured BEFORE the request, so the scan below can only see lines this
   // sign-in produced.
@@ -180,6 +180,18 @@ export const settleDetailHydration = async (page: Page) => {
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
 };
+
+// How many feed words the app holds in memory, which only a page load empties.
+export const wordsInMemory = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.querySelector('#__nuxt') as Element & {
+      __vue_app__: {
+        $nuxt: { payload: { state: Record<string, unknown[] | undefined> } };
+      };
+    };
+    const { state } = root.__vue_app__.$nuxt.payload;
+    return state['$sfeed-cache-entries']?.length ?? 0;
+  });
 
 interface AuthedFixtures {
   authedPage: Page;

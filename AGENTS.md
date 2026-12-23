@@ -387,7 +387,7 @@ silently skipping it.
   MinIO); when a sandbox cannot run one, say which in the PR rather than
   quietly dropping it.
 - **Known sandbox limits:** flows requiring live Postgres or real email
-  (magic-link login, `/me`) cannot be fully exercised in agent sandboxes.
+  (magic-link login, `/profile`) cannot be fully exercised in agent sandboxes.
   State explicitly in the PR what was verified and what needs a local check.
 - **No scope creep:** implement the ticket; file follow-up ideas as new
   Linear issues instead of expanding the diff. One ticket = one branch =

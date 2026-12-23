@@ -47,7 +47,7 @@ test.describe('feed (authed)', () => {
     await authedPage.getByRole('link', { name: /^profile$/i }).click();
     await expect(authedPage).toHaveURL(/\/profile$/);
     await expect(
-      authedPage.getByRole('heading', { name: /^profile$/i }),
+      authedPage.getByRole('heading', { name: /^language$/i }),
     ).toBeVisible();
   });
 

@@ -17,27 +17,6 @@ the email address in its place.
 - **WHEN** the profile answers and the photo does not load
 - **THEN** the first letter takes its place and nothing else changes
 
-### Requirement: The profile tab shows how many words the person keeps
-
-The screen SHALL show the number of the person's own words. It MUST leave the
-number out when it is not known, and it MUST NOT count another person's words.
-
-#### Scenario: Words of two people
-
-- **WHEN** one person keeps three words, another keeps one, and the first opens
-  the profile tab
-- **THEN** the screen shows "3 words"
-
-#### Scenario: The count does not load
-
-- **WHEN** the request for the count fails
-- **THEN** the screen shows no number, and the rest works
-
-#### Scenario: A word kept from this screen
-
-- **WHEN** the person keeps a new word with the compose button on this screen
-- **THEN** the number goes up by one without a reload
-
 ### Requirement: The person changes their name and photo on the profile tab
 
 The person SHALL be able to change the display name and the photo without

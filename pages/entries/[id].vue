@@ -77,8 +77,7 @@ const failure = computed<LoadFailure | null>(() => {
   return status >= 400 && status < 500 ? 'gone' : 'hiccup';
 });
 
-// Signed out is answered the way /me already answers it (pages/me.vue) —
-// hand the reader to sign-in. Telling them their word is gone would be a
+// Signed out: hand the reader to sign-in. Telling them their word is gone would be a
 // statement of fact about someone else's data that we never checked.
 const redirectWhenSignedOut = async () => {
   if (failure.value !== 'signed-out') return;

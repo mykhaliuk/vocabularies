@@ -171,3 +171,15 @@ test('three wrong codes lock the claim for good', async ({ page, request }) => {
   });
   expect(await late.json()).toEqual({ status: 'expired' });
 });
+
+test('a person who stays in the browser continues to the feed', async ({
+  page,
+  request,
+}) => {
+  const { link } = await startDeviceFlow(page, request);
+  await page.goto(link);
+
+  await page.getByRole('link', { name: 'Continue in this browser' }).click();
+
+  await expect(page).toHaveURL(/\/feed$/);
+});
