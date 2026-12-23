@@ -43,6 +43,9 @@ export default defineNuxtConfig({
       // so unknown keys still typecheck — `bun run i18n:check` is the
       // enforcement (key parity across locales + usage integrity).
       typedOptionsAndMessages: 'default',
+      // With the Vercel preset the translations are a function, not files, and
+      // only files can be precached.
+      prerenderMessages: true,
     },
     detectBrowserLanguage: {
       // SSR reads Accept-Language on first visit; once a locale is set it's
@@ -150,7 +153,7 @@ export default defineNuxtConfig({
     },
   },
   nitro: {
-    prerender: { routes: ['/offline'] },
+    prerender: { routes: ['/offline', '/app-shell'] },
     // Keep Nitro's server-side file watcher out of the agent worktrees too;
     // same EMFILE reason as the Vite watch ignore above.
     watchOptions: {
@@ -190,6 +193,13 @@ export default defineNuxtConfig({
     // ADR-0006) for instant first paint and full SEO. The hero form / theme
     // toggle hydrate as small islands on top of the static shell.
     ...landingPrerenderRules(),
+    // The empty page that the service worker opens when a screen of the app gets
+    // no answer (ADR-0023).
+    '/app-shell': {
+      ssr: false,
+      prerender: true,
+      headers: { 'x-robots-tag': 'noindex' },
+    },
   },
   sentry: {
     // Without this nothing loads sentry.server.config, and server errors are
@@ -255,7 +265,7 @@ export default defineNuxtConfig({
       ],
     },
     injectManifest: {
-      globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+      globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}', '_i18n/**/*.json'],
     },
     devOptions: {
       enabled: false,

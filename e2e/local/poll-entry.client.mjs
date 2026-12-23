@@ -198,6 +198,10 @@ export const run = async ({ base, findLink }) => {
       storageState: await standalone.storageState(),
     });
     await slowSignedIn.addInitScript(STANDALONE_INIT);
+    // With a remembered session the launch does not wait for the probe at all.
+    await slowSignedIn.addInitScript(
+      `if (location.pathname === '/') localStorage.removeItem('vocabu-session');`,
+    );
     let meProbeCount = 0;
     await slowSignedIn.route('**/api/me', async (route) => {
       meProbeCount += 1;

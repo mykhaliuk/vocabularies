@@ -7,7 +7,7 @@ const { t, locale, locales, setLocale } = useI18n();
 useHead(() => ({ title: t('app.profile.pageTitle') }));
 
 const { mode: themeMode, setMode: setThemeMode } = useTheme();
-const { signingOut, signOutFailed, signOut } = useSignOut();
+const { signingOut, signOut } = useSignOut();
 
 type LocaleCode = Parameters<typeof setLocale>[0];
 
@@ -109,9 +109,6 @@ await ready;
     />
 
     <div class="profile__sign-out">
-      <p v-if="signOutFailed" class="profile__error" role="alert">
-        {{ $t('app.profile.signOutError') }}
-      </p>
       <button
         type="button"
         class="profile__sign-out-button"
@@ -181,12 +178,6 @@ await ready;
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-}
-
-.profile__error {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--danger);
 }
 
 .profile__sign-out-button {

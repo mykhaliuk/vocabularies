@@ -264,8 +264,7 @@
         "dark": "Sombre"
       },
       "signOut": "Se déconnecter",
-      "signingOut": "Déconnexion…",
-      "signOutError": "Impossible de joindre le serveur pour vous déconnecter."
+      "signingOut": "Déconnexion…"
     }
   },
   "offline": {

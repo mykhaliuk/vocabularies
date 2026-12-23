@@ -55,7 +55,6 @@ export const useProfile = () => {
   const goToSignIn = async () => {
     if (isLeft) return;
     try {
-      if (import.meta.client) await purgePrivateCaches();
       await nuxtApp.runWithContext(() => {
         clearPrivateMemory();
         return navigateTo('/login');

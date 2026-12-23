@@ -41,18 +41,19 @@ None here. `screen-loading` changes in `add-profile-screen`, which limits its
   decision about personal data.
 - **Media, new words and uploads without a network.** VKB-133 to VKB-136.
 - **Sign-in without a network.** It needs the server.
-- **`/me`.** `add-profile-screen` removes it. Until then it behaves as today.
 - **The online rendering of any screen.** The server still renders them.
 - **The landing for web visitors with a working network.**
 
 ## Impact
 
 - `service-worker/sw.js`, `nuxt.config.js`: the shell, the timeout, the precache.
-- `composables/useSession.ts`, `composables/useSignOut.ts` (from
-  `add-profile-screen`, commit `cd5ddc1`), `composables/useMagicLink.ts`,
+- `utils/device-session.ts` (new), `composables/useSession.ts`,
+  `composables/useSignOut.ts`, `composables/useMagicLink.ts`,
   `composables/useSigninPoll.ts`, `middleware/auth.ts`,
   `components/landing/Page.vue`, `pages/login.vue`.
-- The 401 paths of `pages/feed.vue`, `pages/entries/[id].vue`,
-  `components/compose/` and `composables/useMediaUpload.ts`.
+- `plugins/session.client.ts` (new): one place that sees every request of the
+  app, so no screen handles the end of a session on the device by itself.
 - A new build check for the precache addresses.
-- No API, database, copy or design-token change.
+- The text "Couldn't reach the server to sign out" goes away: sign-out cannot
+  fail for the person any more.
+- No API, database or design-token change.

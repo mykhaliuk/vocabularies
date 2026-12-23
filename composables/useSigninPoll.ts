@@ -295,6 +295,8 @@ export const useSigninPoll = () => {
       });
       if (res.status === 'ready') {
         clear();
+        clearPrivateMemory();
+        await confirmSessionOnDevice();
         await navigateTo('/feed');
         return 'ready';
       }

@@ -118,8 +118,12 @@ const resolvingEntry = ref(false);
 // `replace` so the codeless landing is not left in the PWA's history.
 const resolveStandaloneEntry = async () => {
   try {
-    const probed = await probeSession();
-    if (probed === 'session') {
+    // With a remembered session the /feed guard asks the server in the
+    // background, so the launch waits for nothing.
+    const session = readDeviceSession();
+    const mustAsk = session === null || session === 'out';
+    const probed = mustAsk ? await probeSession() : 'unknown';
+    if (canOpenApp(readDeviceSession(), probed, 'launch')) {
       await navigateTo('/feed', { replace: true });
       return;
     }

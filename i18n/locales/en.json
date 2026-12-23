@@ -264,8 +264,7 @@
         "dark": "Dark"
       },
       "signOut": "Sign out",
-      "signingOut": "Signing out…",
-      "signOutError": "Couldn't reach the server to sign out."
+      "signingOut": "Signing out…"
     }
   },
   "offline": {

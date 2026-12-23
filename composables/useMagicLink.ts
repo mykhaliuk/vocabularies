@@ -76,10 +76,14 @@ export const useMagicLink = (options: { pollClaim?: boolean } = {}) => {
     // can claim the session on their own jar (VKB-70); undefined otherwise.
     const pollKey = pollClaim ? poll.prepareKey(trimmedEmail.value) : undefined;
     try {
+      if (!(await deliverSignOut())) throw new Error('sign-out not delivered');
       await $fetch('/api/auth/magic-link', {
         method: 'POST',
         body: { email: trimmedEmail.value, pollKey },
       });
+      // The link ends in the app, and on a slow network an old refusal would
+      // send the person who just signed in back to this form.
+      forgetDeviceSession();
       sent.value = true;
       if (pollKey) poll.beginPolling();
     } catch (error) {

@@ -81,13 +81,26 @@ The server leg of the middleware does not change.
 ## Signed out means clean
 
 One function in `composables/useSession.ts` records the end of a session and
-deletes the saved API and avatar answers. Each 401 path calls it before it
-navigates, and so does sign-out. Without it, the next person in the same browser
-could see an old answer.
+deletes the saved API answers and the kept photo. Without it, the next person in
+the same browser could see an old answer.
+
+`plugins/session.client.ts` watches `window.fetch` and calls that function for a
+401 from any `/api/` address outside `/api/auth/`, before the caller gets the
+answer. One place cannot forget a request, and five screens could. It wraps
+`window.fetch` because Nuxt 4.7 imports `$fetch` into each module: a replaced
+global has no effect. The plugin never navigates. The compose sheet keeps the
+text of the person on the screen after a 401, as today.
+
+"Late" is decided by a counter of changes and not by the value: `in`, `out`,
+`in` reads as no change. Each request notes the counter when it starts.
+
+The first confirmation after any other value deletes the saved answers again. An
+answer that was travelling during the sign-out can enter the cache after it.
 
 ## Sign-out without a network
 
-`leaving` is written before the request. The app sends the sign-out again when
+`leaving` is written before the request, and the screen waits at most 3 seconds
+for the server. The app sends the sign-out again when
 it starts, on the `online` event, and before it asks for a magic link. Until the
 server accepts it, the app sends no other request that needs a session.
 

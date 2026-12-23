@@ -19,6 +19,30 @@ import { OFFLINE_HTML } from './offline-html.js';
 import { NetworkFirst, NetworkOnly } from 'workbox-strategies';
 import { PWA_API_CACHE } from '../shared/pwa-caches';
 
+const NAVIGATION_TIMEOUT_MS = 3000;
+const APP_SCREENS = /^\/(feed|saved|discover|profile|login|entries\/[^/]+)\/?$/;
+
+const createOfflinePage = () =>
+  new Response(OFFLINE_HTML, {
+    status: 503,
+    statusText: 'Offline',
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+  });
+
+// Any HTTP answer wins, an error or a redirect included. The request that lost
+// keeps running: the server can still set a cookie with it.
+const answerNavigation = async (event, fallbackAddress) => {
+  const answer = fetch(event.request).catch(() => null);
+  event.waitUntil(answer);
+  const timeout = new Promise((resolve) => {
+    setTimeout(resolve, NAVIGATION_TIMEOUT_MS, null);
+  });
+  const quickAnswer = await Promise.race([answer, timeout]);
+  if (quickAnswer) return quickAnswer;
+  const fallback = await matchPrecache(fallbackAddress);
+  return fallback ?? (await answer) ?? createOfflinePage();
+};
+
 // No unconditional skipWaiting: a new worker waits for the user (ADR-0015).
 // 'SKIP_WAITING' is the message workbox-window's messageSkipWaiting() posts.
 self.addEventListener('message', (event) => {
@@ -31,26 +55,21 @@ clientsClaim();
 // the PWA start_url, so without this every installed-app launch would be
 // answered from the precache with the English page, bypassing the locale
 // contract. Registered BEFORE precacheAndRoute (Workbox matches routes in
-// registration order). Offline falls back to the precached English landing —
-// same behavior as before this route existed. fetch(event.request) on a
-// navigation returns an opaqueredirect the browser follows, so the 302 to
-// /fr | /uk works through the SW.
+// registration order). Without an answer it falls back to the precached English
+// landing. fetch(event.request) on a navigation returns an opaqueredirect the
+// browser follows, so the 302 to /fr | /uk works through the SW.
 registerRoute(
   ({ request, url, sameOrigin }) =>
     sameOrigin && request.mode === 'navigate' && url.pathname === '/',
-  async ({ event }) => {
-    try {
-      return await fetch(event.request);
-    } catch {
-      const cached = await matchPrecache('/');
-      if (cached) return cached;
-      return new Response(OFFLINE_HTML, {
-        status: 503,
-        statusText: 'Offline',
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
-      });
-    }
-  },
+  ({ event }) => answerNavigation(event, '/'),
+);
+
+// The screens of the app open from the precached shell when the server gives no
+// answer (ADR-0023). Every other navigation keeps the offline page.
+registerRoute(
+  ({ request, url, sameOrigin }) =>
+    sameOrigin && request.mode === 'navigate' && APP_SCREENS.test(url.pathname),
+  ({ event }) => answerNavigation(event, '/app-shell'),
 );
 
 // Precache the build assets injected by vite-pwa, including the prerendered
@@ -63,6 +82,14 @@ precacheAndRoute(self.__WB_MANIFEST);
 registerRoute(
   ({ url, sameOrigin }) =>
     sameOrigin && /^\/api\/me(\/|$|\?)/.test(url.pathname),
+  new NetworkOnly(),
+  'GET',
+);
+
+// A magic link signs the person in on its first request, so it gets no limit and
+// no copy: its answer can hold the confirmation code.
+registerRoute(
+  ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/api/auth/'),
   new NetworkOnly(),
   'GET',
 );
@@ -96,11 +123,7 @@ registerRoute(new NavigationRoute(new NetworkOnly()));
 // it isn't a Nuxt page). Anything else gets a normal network error.
 setCatchHandler(async ({ request }) => {
   if (request.mode === 'navigate' || request.destination === 'document') {
-    return new Response(OFFLINE_HTML, {
-      status: 503,
-      statusText: 'Offline',
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
-    });
+    return createOfflinePage();
   }
   return Response.error();
 });

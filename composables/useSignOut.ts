@@ -1,17 +1,4 @@
-import { PWA_API_CACHE } from '~/shared/pwa-caches';
-
-export const purgePrivateCaches = async () => {
-  if (typeof caches === 'undefined') return;
-  const results = await Promise.allSettled([
-    caches.delete(PWA_API_CACHE),
-    forgetKeptPhoto(),
-  ]);
-  for (const result of results) {
-    if (result.status === 'rejected') {
-      console.error('[sign-out] cache purge failed', result.reason);
-    }
-  }
-};
+const SIGN_OUT_WAIT_MS = 3000;
 
 // Sign-out and sign-in navigate client-side, so in-memory data would otherwise
 // survive into the next account's session.
@@ -24,26 +11,27 @@ export const clearPrivateMemory = () => {
   editedMedia.value = null;
 };
 
+const waitAtMost = (work: Promise<unknown>, limitMs: number) =>
+  Promise.race([
+    work,
+    new Promise((resolve) => {
+      setTimeout(resolve, limitMs);
+    }),
+  ]);
+
 export const useSignOut = () => {
   const signingOut = ref(false);
-  const signOutFailed = ref(false);
 
   const signOut = async () => {
     if (signingOut.value) return;
     signingOut.value = true;
-    signOutFailed.value = false;
-    try {
-      await $fetch('/api/auth/logout', { method: 'POST' });
-    } catch (error) {
-      console.error('[sign-out] request failed', error);
-      signOutFailed.value = true;
-    } finally {
-      signingOut.value = false;
-    }
+    rememberLeaving();
     await purgePrivateCaches();
+    await waitAtMost(deliverSignOut(), SIGN_OUT_WAIT_MS);
+    signingOut.value = false;
     clearPrivateMemory();
     await navigateTo('/');
   };
 
-  return { signingOut, signOutFailed, signOut };
+  return { signingOut, signOut };
 };

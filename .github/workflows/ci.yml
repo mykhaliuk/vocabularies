@@ -92,6 +92,11 @@ jobs:
       - name: E2E smoke tests
         run: bun run test:e2e
 
+      # Reads the build that the smoke tests made. It is the Node output: the
+      # deploy runs the same check on the Vercel output.
+      - name: Precache addresses
+        run: bun run precache:check
+
   # Everything behind `middleware: 'auth'` (VKB-101). Its own job so the smoke
   # suite above keeps running with no infra, unconditionally.
   e2e-authed:

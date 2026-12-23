@@ -10,11 +10,11 @@
 - [ ] 2.2 `middleware/auth.ts`: the table "Who goes where". The server leg reports a confirmed session, so the first hydration writes `in`
 - [ ] 2.3 `components/landing/Page.vue` and `pages/login.vue`: the same table for the launch and for the guard of `/login`
 - [ ] 2.4 Write `in` after the confirmation code; remove the value when the person asks for a new link
-- [ ] 2.5 Call the function of 2.1 on each 401: `pages/feed.vue`, `pages/entries/[id].vue`, `components/compose/Sheet.vue`, `components/compose/SpeakerChips.vue`, `composables/useMediaUpload.ts`
+- [ ] 2.5 `plugins/session.client.ts`: call the function of 2.1 on a 401 from any request of the app
 
 ## 3. Sign-out
 
-- [ ] 3.1 Start from `cd5ddc1` (`composables/useSignOut.ts`). Write `leaving` before the request, `out` after the server accepts it
+- [ ] 3.1 `composables/useSignOut.ts`: write `leaving` before the request, `out` after the server accepts it
 - [ ] 3.2 Send a waiting sign-out at the start of the app, on `online`, and before a request for a magic link; hold other requests that need a session until then
 
 ## 4. Tests
@@ -25,7 +25,7 @@
 - [ ] 4.4 A slow callback and a slow `/feed` after an earlier sign-out end in the app. The API cache holds no entry of the callback
 - [ ] 4.5 Person A, then person B in one browser, then no network: no word of A
 - [ ] 4.6 Sign-out without a network, then a launch with a network: sign-in opens, and the old cookie gets a 401
-- [ ] 4.7 A first language switch offline, on `/me` or on `/profile`, whichever exists
+- [ ] 4.7 A first language switch offline, on `/profile`
 - [ ] 4.8 The tests assert that the worker supplies the translations. The local server hides the defect, so prove that each spec fails without its part of the change
 - [ ] 4.9 Unit tests for the session table, for late answers and for the precache check, with `/200` as a failing case
 - [ ] 4.10 `e2e/local/poll-entry.client.mjs`: clear `vocabu-session` where the test needs a slow first probe
