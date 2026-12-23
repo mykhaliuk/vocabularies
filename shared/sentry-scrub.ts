@@ -1,15 +1,56 @@
-import type { ErrorEvent, EventHint } from '@sentry/core';
+import type { ErrorEvent, EventHint, QueryParams } from '@sentry/core';
 
 const EMAIL_REGEX = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
 const EMAIL_PLACEHOLDER = '<email>';
 const MAX_DEPTH = 6;
 
+const SECRET_PARAMS = new Set([
+  'token',
+  'pollkey',
+  'code',
+  'x-amz-signature',
+  'x-amz-credential',
+  'x-amz-security-token',
+]);
+const SECRET_PLACEHOLDER = '[redacted]';
+// The escaped delimiters (%3F, %253F, ...) are a URL inside another URL's
+// query. A value ends at one, so the inner parameters match in turn.
+const QUERY_PARAM_REGEX =
+  /(&amp;|[?&#]|%(?:25)*(?:3F|26))([^=&#?\s]{1,64}?)(=|%(?:25)*3D)(?:(?!%(?:25)*(?:3F|26))[^?&#\s"'<>])*/gi;
+
+const isSecretParam = (name: string) => {
+  try {
+    return SECRET_PARAMS.has(decodeURIComponent(name).toLowerCase());
+  } catch {
+    return SECRET_PARAMS.has(name.toLowerCase());
+  }
+};
+
+const redactUrlSecrets = (text: string) =>
+  text.replace(
+    QUERY_PARAM_REGEX,
+    (match, delimiter: string, name: string, equals: string) =>
+      isSecretParam(name)
+        ? delimiter + name + equals + SECRET_PLACEHOLDER
+        : match,
+  );
+
+const redactQueryParams = (params: QueryParams): QueryParams => {
+  if (typeof params === 'string') {
+    return redactUrlSecrets(`?${params}`).slice(1);
+  }
+  const pairs = Array.isArray(params) ? params : Object.entries(params);
+  return pairs.map((pair): [string, string] =>
+    isSecretParam(pair[0]) ? [pair[0], SECRET_PLACEHOLDER] : pair,
+  );
+};
+
 const scrubString = (value: string) =>
-  value.replace(EMAIL_REGEX, EMAIL_PLACEHOLDER);
+  redactUrlSecrets(value).replace(EMAIL_REGEX, EMAIL_PLACEHOLDER);
 
 const scrubValue = (value: unknown, depth: number): unknown => {
-  if (depth >= MAX_DEPTH) return value;
   if (typeof value === 'string') return scrubString(value);
+  if (depth >= MAX_DEPTH) return value;
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {
       value[i] = scrubValue(value[i], depth + 1);
@@ -35,6 +76,11 @@ const dropSensitive = (event: ErrorEvent) => {
       delete event.request.headers.Authorization;
     }
     if ('data' in event.request) delete event.request.data;
+    if (event.request.query_string) {
+      event.request.query_string = redactQueryParams(
+        event.request.query_string,
+      );
+    }
   }
   if (event.user) {
     delete event.user.email;
@@ -46,10 +92,15 @@ const scrubEvent = (event: ErrorEvent) => {
   dropSensitive(event);
 
   if (event.message) event.message = scrubString(event.message);
+  if (event.transaction) event.transaction = scrubString(event.transaction);
 
   if (event.exception && Array.isArray(event.exception.values)) {
     for (const value of event.exception.values) {
       if (value && value.value) value.value = scrubString(value.value);
+      for (const frame of value?.stacktrace?.frames ?? []) {
+        if (frame.filename) frame.filename = redactUrlSecrets(frame.filename);
+        if (frame.abs_path) frame.abs_path = redactUrlSecrets(frame.abs_path);
+      }
     }
   }
 
