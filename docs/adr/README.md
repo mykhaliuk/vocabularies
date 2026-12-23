@@ -89,3 +89,6 @@ Format: `NNNN-short-slug.md`, template in [0000-template.md](0000-template.md).
 - [ADR-0023](0023-offline-first-app-shell.md) — the product is offline-first:
   the installed app opens from a cached empty shell with cached translations; the
   answers to the product decisions D1–D6 are here. Amends ADR-0003 and ADR-0008
+- [ADR-0024](0024-words-on-the-device.md) — the device keeps a full, disposable
+  copy of the words for as long as the session lives; the worker stores no answers
+  of the API any more
