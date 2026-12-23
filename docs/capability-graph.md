@@ -15,7 +15,7 @@ None — every route has a caller and every call resolves.
 | --- | --- | --- |
 | `GET /api/auth/callback` | _none — reached by browser navigation from the emailed magic link, never by a client fetch._ | `auth.armClaimConfirmation`<br>`auth.consumeSigninToken`<br>`auth.createSessionForEmail` |
 | `POST /api/auth/confirm` | `composables/useSigninPoll.ts` | `auth.claimAndMintSession`<br>`auth.consumeConfirmAttempt` |
-| `POST /api/auth/logout` | `pages/me.vue` | `auth.endSession` |
+| `POST /api/auth/logout` | `composables/useSignOut.ts` | `auth.endSession` |
 | `POST /api/auth/magic-link` | `composables/useMagicLink.ts` | `auth.mintSigninToken` |
 | `POST /api/auth/poll` | `composables/useSigninPoll.ts` | `auth.findArmedClaim` |
 | `GET /api/cron/ratelimit-probe` | _none — invoked by Vercel Cron (vercel.json), never by a client_ | _inline_ |
@@ -154,6 +154,7 @@ flowchart LR
     c_composables_useMagicLink_ts["composables/useMagicLink.ts"]
     c_composables_useMediaUpload_ts["composables/useMediaUpload.ts"]
     c_composables_useSession_ts["composables/useSession.ts"]
+    c_composables_useSignOut_ts["composables/useSignOut.ts"]
     c_composables_useSigninPoll_ts["composables/useSigninPoll.ts"]
     c_middleware_auth_ts["middleware/auth.ts"]
     c_pages_dev_media_spike_vue["pages/dev/media-spike.vue"]
@@ -238,7 +239,7 @@ flowchart LR
   c_composables_useSigninPoll_ts --> r_POST__api_auth_confirm
   r_POST__api_auth_confirm --> o_auth_claimAndMintSession
   r_POST__api_auth_confirm --> o_auth_consumeConfirmAttempt
-  c_pages_me_vue --> r_POST__api_auth_logout
+  c_composables_useSignOut_ts --> r_POST__api_auth_logout
   r_POST__api_auth_logout --> o_auth_endSession
   c_composables_useMagicLink_ts --> r_POST__api_auth_magic_link
   r_POST__api_auth_magic_link --> o_auth_mintSigninToken

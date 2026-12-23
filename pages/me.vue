@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { MeResponse, PublicUser } from '~/server/utils/auth';
 import { DISPLAY_NAME_MAX } from '~/shared/display-name';
-import { PWA_API_CACHE, PWA_AVATARS_CACHE } from '~/shared/pwa-caches';
 
 interface FetchError {
   statusCode?: number;
@@ -282,42 +281,10 @@ async function switchLocale(code: Parameters<typeof setLocale>[0]) {
   }
 }
 
-const loggingOut = ref(false);
-const logoutFailed = ref(false);
-const logoutError = computed(() =>
-  logoutFailed.value ? t('me.logoutError') : '',
+const { signingOut, signOutFailed, signOut } = useSignOut();
+const signOutError = computed(() =>
+  signOutFailed.value ? t('me.logoutError') : '',
 );
-
-async function logout() {
-  if (loggingOut.value) return;
-  loggingOut.value = true;
-  logoutFailed.value = false;
-  try {
-    await $fetch('/api/auth/logout', { method: 'POST' });
-  } catch (err) {
-    console.error('[me] logout request failed', err);
-    logoutFailed.value = true;
-  } finally {
-    loggingOut.value = false;
-  }
-  if (typeof caches !== 'undefined') {
-    const results = await Promise.allSettled([
-      caches.delete(PWA_API_CACHE),
-      caches.delete(PWA_AVATARS_CACHE),
-    ]);
-    for (const result of results) {
-      if (result.status === 'rejected') {
-        console.error('[me] cache purge failed', result.reason);
-      }
-    }
-  }
-  // Same privacy motive as the cache purge above: logout navigates
-  // client-side, so the feed's in-memory caches (pages/feed.vue) would
-  // otherwise survive into the next account's session.
-  clearNuxtState(['feed-cache-entries', 'feed-cache-cursor']);
-  clearNuxtData('feed');
-  await navigateTo('/');
-}
 </script>
 
 <template>
@@ -411,9 +378,9 @@ async function logout() {
       <p v-if="debugMessage">{{ debugMessage }}</p>
     </section>
 
-    <p v-if="logoutError" role="alert">{{ logoutError }}</p>
-    <button type="button" :disabled="loggingOut" @click="logout">
-      {{ loggingOut ? $t('me.signingOut') : $t('me.signOut') }}
+    <p v-if="signOutError" role="alert">{{ signOutError }}</p>
+    <button type="button" :disabled="signingOut" @click="signOut">
+      {{ signingOut ? $t('me.signingOut') : $t('me.signOut') }}
     </button>
   </main>
   <p v-else-if="isLoading" class="me-loading" role="status">
