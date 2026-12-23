@@ -86,3 +86,6 @@ Format: `NNNN-short-slug.md`, template in [0000-template.md](0000-template.md).
 - [ADR-0022](0022-release-by-push-to-main.md) — a push to `main` is the release
   and there is no staging tier: Vercel rebuilds a promoted preview, and a staged
   build would migrate the live database anyway
+- [ADR-0023](0023-offline-first-app-shell.md) — the product is offline-first:
+  the installed app opens from a cached empty shell with cached translations; the
+  answers to the product decisions D1–D6 are here. Amends ADR-0003 and ADR-0008
