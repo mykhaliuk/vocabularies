@@ -24,8 +24,8 @@ two links lead there: the placeholder on the profile tab, which this change
 replaces, and "continue" on the page with the confirmation code. That link goes
 to the feed, like every other sign-in.
 
-The button that sends a test error moves to a new page, `/dev/tools`. Like
-`/dev/media-spike`, it does not exist in production.
+The button that sends a test error goes too, with its route
+`/api/dev/error`. It was there to check the Sentry setup once.
 
 The theme control and the word count are proposals. The owner did not name
 them.
@@ -80,6 +80,7 @@ say that sign-out needs a network.
 - **A cold start without a network, and the sign-out fix above.** S1 (VKB-130).
 - **Name, photo and count from the phone.** S2 (VKB-132).
 - **Account deletion.** M22.
+- **A page for test tools.** One can come when there is a tool to put on it.
 
 ## Impact
 
@@ -88,8 +89,7 @@ say that sign-out needs a network.
   `GET /api/entries/count`, authed e2e specs.
 - Changed: `pages/profile.vue`, `server/utils/confirm-page.ts` (one link), the locale files, the
   specs that open `/me`, the capability graph, ROADMAP.md.
-- New for development: `pages/dev/tools.vue`.
-- Removed: `pages/me.vue`.
+- Removed: `pages/me.vue`, `server/api/dev/error.get.ts` and its unit test.
 - No migration, no new dependency.
 - Not changed: `middleware/auth.ts`, `composables/useSession.ts`,
   `service-worker/`, `components/landing/Page.vue`, `pages/login.vue`. S1 owns

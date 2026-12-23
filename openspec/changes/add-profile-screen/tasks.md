@@ -17,7 +17,7 @@
 
 - [ ] 4.1 Delete `pages/me.vue` and its unused copy; the "continue" link of the confirmation page goes to `/feed`
 - [ ] 4.2 Move the specs that open `/me` to `/profile`, with the offline language switch of S1 if it landed first; the same in `e2e/local/`, and correct the comments that name `/me`
-- [ ] 4.3 `pages/dev/tools.vue` with the test error button, closed in production
+- [ ] 4.3 Delete `server/api/dev/error.get.ts` and `tests/unit/dev-error-guard.test.ts`
 
 ## 5. Tests and check
 

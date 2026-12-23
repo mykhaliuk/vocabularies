@@ -53,10 +53,11 @@ will be links, because they have content of their own.
 A redirect would serve only old bookmarks, and there are none: the owner is the
 only user. A redirect with no visitors is code that nobody can explain later.
 
-### Test tools have their own page
+### The test error route is deleted with its button
 
-The test error button is developer chrome on a screen for people.
-`/dev/tools` uses the same production guard as `/dev/media-spike`.
+The button is the only caller of `/api/dev/error`. The route has a production
+guard and a unit test for that guard, and both exist only because the route
+does.
 
 ### A lost network and a server error look the same to the person
 
