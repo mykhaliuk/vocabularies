@@ -66,6 +66,7 @@ export default defineEventHandler(async (event) => {
 
     const jwt = await signSession(session.id);
     setSessionCookie(event, jwt);
+    setNewSessionCookie(event);
     clickerUserId = session.userId;
   } catch (error) {
     console.error('[auth.callback] sign-in failed', {

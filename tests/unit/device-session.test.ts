@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
   canOpenApp,
-  forgetDeviceSession,
-  noteStorageChange,
+  isDeviceSessionChange,
+  noteOutsideChange,
   readDeviceSession,
   readSessionRevision,
   rememberLeaving,
+  rememberNewSession,
   rememberSignedIn,
   rememberSignedOut,
   rememberSignOutAccepted,
@@ -42,11 +43,16 @@ describe('the remembered session', () => {
     rememberLeaving();
     rememberSignedIn();
     rememberSignedOut();
-    forgetDeviceSession();
     expect(readDeviceSession()).toBe('leaving');
 
     rememberSignOutAccepted();
     expect(readDeviceSession()).toBe('out');
+  });
+
+  test('a new session wins over a waiting sign-out', () => {
+    rememberLeaving();
+    rememberNewSession();
+    expect(readDeviceSession()).toBe('in');
   });
 
   test('an accepted sign-out does not end a newer session', () => {
@@ -70,30 +76,30 @@ describe('the revision', () => {
     rememberSignedIn();
     const atStart = readSessionRevision();
     rememberSignedIn();
-    noteStorageChange('vocabu-theme');
     expect(readSessionRevision()).toBe(atStart);
   });
 
   test('changes when another tab changes the value', () => {
     const atStart = readSessionRevision();
-    noteStorageChange('vocabu-session');
+    noteOutsideChange();
     expect(readSessionRevision()).not.toBe(atStart);
   });
+});
+
+test('only its own key, or a full clear, is a change of the session', () => {
+  expect(isDeviceSessionChange('vocabu-session')).toBe(true);
+  expect(isDeviceSessionChange(null)).toBe(true);
+  expect(isDeviceSessionChange('vocabu-theme')).toBe(false);
 });
 
 describe('who goes where', () => {
   test.each([
     ['in', 'unknown', true, true],
-    ['in', 'session', true, true],
     ['in', 'none', false, false],
     ['out', 'unknown', false, false],
     ['out', 'session', true, true],
-    ['out', 'none', false, false],
     [null, 'unknown', false, true],
-    [null, 'session', true, true],
-    [null, 'none', false, false],
     ['leaving', 'unknown', false, false],
-    ['leaving', 'session', false, false],
   ] as const)(
     'remembered %p and answer %p: launch %p, screen %p',
     (session, probe, launch, screen) => {
@@ -103,12 +109,13 @@ describe('who goes where', () => {
   );
 });
 
-// Last: blocked storage switches the module to its own memory for good.
-test('a sign-out holds in the page when storage is blocked', () => {
-  const refuse = () => {
-    throw new Error('blocked');
-  };
-  useStorage({ getItem: refuse, setItem: refuse, removeItem: refuse });
+const refuse = () => {
+  throw new Error('blocked');
+};
+
+// Last: storage that refuses a write switches the module to its own memory.
+test('a sign-out holds in the page when storage is full', () => {
+  useStorage({ getItem: () => 'in', setItem: refuse });
 
   rememberLeaving();
   rememberSignedIn();

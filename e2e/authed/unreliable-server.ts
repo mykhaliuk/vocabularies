@@ -1,29 +1,49 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-// A server that can disappear or get slow, for the service worker too:
-// page.route() does not see the requests of a worker. Each one has its own
+// A server that can disappear, go silent or get slow, for the service worker
+// too: page.route() does not see the requests of a worker. Each one has its own
 // port, so each has its own worker, caches and storage. Cookies ignore ports.
 
-const APP_PORT = 3100;
+export const APP_ORIGIN = 'http://localhost:3100';
 
 interface Fault {
   pattern: RegExp;
   delayMs: number;
+  answerDelayMs: number;
   status: number | null;
 }
 
+type Reachability = 'up' | 'down' | 'silent';
+
 export const startUnreliableServer = async () => {
-  let isDown = false;
-  let faults: Fault[] = [];
+  let reachability: Reachability = 'up';
+  const faults: Fault[] = [];
+  const timers = new Set<NodeJS.Timeout>();
+
+  const later = (work: () => void, delayMs: number) => {
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      work();
+    }, delayMs);
+    timers.add(timer);
+  };
+
+  const disconnect = () => {
+    for (const timer of timers) clearTimeout(timer);
+    timers.clear();
+    server.closeAllConnections();
+  };
 
   const forward = (
     request: http.IncomingMessage,
     response: http.ServerResponse,
+    answerDelayMs: number,
   ) => {
     const { url: path = '/', method, headers } = request;
     const upstream = http.request(
-      { host: 'localhost', port: APP_PORT, path, method, headers },
+      `${APP_ORIGIN}${path}`,
+      { method, headers },
       (answer) => {
         const answerHeaders = { ...answer.headers };
         // As Vercel sends it. Without it the browser reuses its own copy and
@@ -31,8 +51,10 @@ export const startUnreliableServer = async () => {
         if (path.startsWith('/_i18n/')) {
           answerHeaders['cache-control'] = 'public, max-age=0, must-revalidate';
         }
-        response.writeHead(answer.statusCode ?? 502, answerHeaders);
-        answer.pipe(response);
+        later(() => {
+          response.writeHead(answer.statusCode ?? 502, answerHeaders);
+          answer.pipe(response);
+        }, answerDelayMs);
       },
     );
     upstream.on('error', () => response.destroy());
@@ -40,7 +62,8 @@ export const startUnreliableServer = async () => {
   };
 
   const server = http.createServer((request, response) => {
-    if (isDown) {
+    if (reachability === 'silent') return;
+    if (reachability === 'down') {
       request.socket.destroy();
       return;
     }
@@ -50,31 +73,48 @@ export const startUnreliableServer = async () => {
       response.end('fault');
       return;
     }
-    setTimeout(forward, fault?.delayMs ?? 0, request, response);
+    later(
+      () => forward(request, response, fault?.answerDelayMs ?? 0),
+      fault?.delayMs ?? 0,
+    );
   });
   await new Promise<void>((resolve) => {
     server.listen(0, resolve);
   });
   const { port } = server.address() as AddressInfo;
 
+  const addFault = (pattern: RegExp, fault: Partial<Fault>) => {
+    faults.push({
+      pattern,
+      delayMs: 0,
+      answerDelayMs: 0,
+      status: null,
+      ...fault,
+    });
+  };
+
   return {
     origin: `http://localhost:${port}`,
     goDown: () => {
-      isDown = true;
-      server.closeAllConnections();
+      reachability = 'down';
+      disconnect();
+    },
+    // Accepts each request and never answers, as a weak signal does.
+    goSilent: () => {
+      reachability = 'silent';
+      disconnect();
     },
     comeBack: () => {
-      isDown = false;
-      faults = [];
+      reachability = 'up';
     },
-    delay: (pattern: RegExp, delayMs: number) => {
-      faults.push({ pattern, delayMs, status: null });
-    },
-    failWith: (pattern: RegExp, status: number) => {
-      faults.push({ pattern, delayMs: 0, status });
-    },
+    delay: (pattern: RegExp, delayMs: number) => addFault(pattern, { delayMs }),
+    // The app server works at once; only its answer travels slowly.
+    delayAnswer: (pattern: RegExp, answerDelayMs: number) =>
+      addFault(pattern, { answerDelayMs }),
+    failWith: (pattern: RegExp, status: number) =>
+      addFault(pattern, { status }),
     close: () => {
-      server.closeAllConnections();
+      disconnect();
       server.close();
     },
   };

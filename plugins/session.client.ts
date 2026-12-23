@@ -1,6 +1,7 @@
-import { noteStorageChange } from '~/utils/device-session';
-
 const UNAUTHORIZED = 401;
+
+// A held sign-out would also wait for itself in /api/auth/*.
+const WITHOUT_SESSION = /^\/api\/(?:auth\/|health$)/;
 
 const readApiPath = (request: RequestInfo | URL): string | null => {
   const address = request instanceof Request ? request.url : String(request);
@@ -9,11 +10,6 @@ const readApiPath = (request: RequestInfo | URL): string | null => {
     url.origin === window.location.origin && url.pathname.startsWith('/api/');
   return isApi ? url.pathname : null;
 };
-
-// /api/auth/* works without a session. A held sign-out would also wait for
-// itself there.
-const needsSession = (path: string | null): path is string =>
-  path !== null && !path.startsWith('/api/auth/');
 
 const recordAnswer = async (path: string, response: Response) => {
   if (response.status === UNAUTHORIZED) await endSessionOnDevice();
@@ -28,7 +24,9 @@ const watchRequests = () => {
 
   const sendWatched: typeof send = async (request, options) => {
     const path = readApiPath(request);
-    if (!needsSession(path)) return send(request, options);
+    if (path === null || WITHOUT_SESSION.test(path)) {
+      return send(request, options);
+    }
     if (!(await deliverSignOut())) {
       throw new TypeError('the sign-out did not reach the server yet');
     }
@@ -41,19 +39,30 @@ const watchRequests = () => {
   window.fetch = sendWatched as typeof window.fetch;
 };
 
-export default defineNuxtPlugin((nuxtApp) => {
-  watchRequests();
-  window.addEventListener('storage', (event) => noteStorageChange(event.key));
-  window.addEventListener('online', () => void deliverSignOut());
-  void deliverSignOut();
+export default defineNuxtPlugin(async (nuxtApp) => {
+  if (takeNewSessionCookie()) await startSessionOnDevice();
 
-  // The server rendered this screen with the cookie of a person who signed out
-  // without a network.
-  nuxtApp.hook('app:suspense:resolve', async () => {
-    const { currentRoute } = useRouter();
-    if (readDeviceSession() !== 'leaving') return;
-    if (!usesAuth(currentRoute.value)) return;
-    await navigateTo('/login', { replace: true });
-    nuxtApp.runWithContext(clearPrivateMemory);
+  // Before the delivery starts: the server can accept the sign-out while the
+  // page still loads, and the page is private all the same.
+  const isLeaving = readDeviceSession() === 'leaving';
+  if (isLeaving) useState('session:confirmed').value = false;
+
+  watchRequests();
+  void deliverSignOut();
+  window.addEventListener('online', () => void deliverSignOut());
+
+  // The new value of the event, not the present one: a new sign-in passes
+  // through 'out', and by now it can read 'in' again.
+  window.addEventListener('storage', (event) => {
+    if (!isDeviceSessionChange(event.key)) return;
+    noteOutsideChange();
+    if (isSignedOut(event.newValue)) void closePrivateScreen();
   });
+  // Back can restore a whole page from memory, and no guard runs then.
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && isSignedOut(readDeviceSession())) {
+      void closePrivateScreen();
+    }
+  });
+  if (isLeaving) nuxtApp.hook('app:suspense:resolve', closePrivateScreen);
 });

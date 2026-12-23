@@ -81,9 +81,6 @@ export const useMagicLink = (options: { pollClaim?: boolean } = {}) => {
         method: 'POST',
         body: { email: trimmedEmail.value, pollKey },
       });
-      // The link ends in the app, and on a slow network an old refusal would
-      // send the person who just signed in back to this form.
-      forgetDeviceSession();
       sent.value = true;
       if (pollKey) poll.beginPolling();
     } catch (error) {

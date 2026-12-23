@@ -56,4 +56,5 @@ None here. `screen-loading` changes in `add-profile-screen`, which limits its
 - A new build check for the precache addresses.
 - The text "Couldn't reach the server to sign out" goes away: sign-out cannot
   fail for the person any more.
-- No API, database or design-token change.
+- The answer to a magic link sets one more cookie, and a sign-out that the
+  database refused answers with an error. No database or design-token change.

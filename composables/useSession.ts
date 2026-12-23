@@ -42,6 +42,11 @@ export const confirmSessionOnDevice = async () => {
   if (isNewSignIn) await purgePrivateCaches();
 };
 
+export const startSessionOnDevice = async () => {
+  rememberNewSession();
+  await purgePrivateCaches();
+};
+
 const sendSignOut = async (): Promise<boolean> => {
   try {
     await $fetch('/api/auth/logout', {

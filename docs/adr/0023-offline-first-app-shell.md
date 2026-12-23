@@ -47,6 +47,10 @@ The first step (VKB-130) makes the app open without a network:
   signed out, or nothing. An unanswered probe opens the app, and it opens
   `/login` only after a sign-out or a 401. The record grants nothing: the server
   still authorises each request.
+- When a session ends, the saved answers go, and the private screens of the other
+  tabs close. The browser must not keep the HTML of these screens (`no-store`).
+- A magic link sets a short cookie that scripts can read, without an identity. The
+  device learns from it that the session is new.
 - Sign-out works without a network. The device signs out at once, and it ends the
   session on the server before anything else when the network returns.
 

@@ -6,6 +6,10 @@ import {
 } from 'node:crypto';
 import { resolveSession } from '~/server/domain/auth';
 import { DOMAIN_ERROR_CODES, DomainError } from '~/server/domain/errors';
+import {
+  NEW_SESSION_COOKIE,
+  NEW_SESSION_COOKIE_TTL_SEC,
+} from '~/shared/new-session';
 import { avatarIdFromKey } from './avatar-key';
 import { SESSION_TTL_MS, verifySession } from './session-jwt';
 import type { H3Event } from 'h3';
@@ -85,6 +89,16 @@ export const setSessionCookie = (event: H3Event, jwt: string) => {
     secure: isSecure(),
     path: '/',
     maxAge: Math.floor(SESSION_TTL_MS / 1000),
+  });
+};
+
+// Readable by scripts on purpose: shared/new-session.ts.
+export const setNewSessionCookie = (event: H3Event) => {
+  setCookie(event, NEW_SESSION_COOKIE, '1', {
+    sameSite: 'lax',
+    secure: isSecure(),
+    path: '/',
+    maxAge: NEW_SESSION_COOKIE_TTL_SEC,
   });
 };
 

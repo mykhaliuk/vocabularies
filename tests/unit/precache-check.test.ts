@@ -54,6 +54,6 @@ test('a worker without the shell or a language is a problem', () => {
 
   expect(findPrecacheProblems(output).problems).toEqual([
     'the precache does not hold the app shell',
-    'the precache does not hold the Ukrainian texts',
+    'the precache does not hold the texts in uk',
   ]);
 });

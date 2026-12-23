@@ -32,13 +32,8 @@ async function onConfirm() {
   await confirmCode(code.value);
 }
 
-// An authenticated visitor has no business on the sign-in screen — send them to
-// the app. This covers every route in (the installed-PWA launch hands off here,
-// plus bookmarks, the back button, a shared link), not just the PWA case. The
-// probe is advisory only: without an answer the remembered session decides, and
-// a refusal leaves the form in place. It asks the server even when the device
-// remembers a session, because the server itself sends an expired one here. No
-// loop — /feed sends only *unauthenticated* visitors back here.
+// A signed-in visitor goes to the app. This asks the server even when the device
+// remembers a session, because the server itself sends an expired one here.
 onMounted(async () => {
   try {
     // The standalone landing hands off after establishing there is no session;

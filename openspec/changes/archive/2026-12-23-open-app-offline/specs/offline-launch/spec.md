@@ -18,6 +18,12 @@ as it is.
 - **THEN** the feed screen opens with the navigation of the app, at the same
   address
 
+#### Scenario: The network accepts requests and never answers
+
+- **WHEN** a signed-in person launches the installed app and no request gets an
+  answer
+- **THEN** the feed screen opens
+
 #### Scenario: The server answers with an error
 
 - **WHEN** the server answers a navigation with a 5xx
@@ -82,6 +88,16 @@ remove the saved answers of the server from the device.
 - **WHEN** the session of one person ends, another person signs in, and the
   network fails
 - **THEN** no word of the first person appears
+
+#### Scenario: A second tab
+
+- **WHEN** a person signs out in one tab
+- **THEN** the screens behind sign-in in the other tabs close
+
+#### Scenario: Back after a sign-out
+
+- **WHEN** a person signed out, and somebody goes back to a screen of the app
+- **THEN** sign-in opens
 
 ### Requirement: The texts are on the device
 

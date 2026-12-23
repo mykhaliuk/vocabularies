@@ -91,10 +91,12 @@ placeholder awaiting its ticket.
 - `pages/profile.vue`
 - `pages/saved.vue`
 - `pages/uk.vue`
+- `shared/app-screens.ts`
 - `shared/display-name.ts`
 - `shared/landing-locales.ts`
 - `shared/magic-link.ts`
 - `shared/media-types.ts`
+- `shared/new-session.ts`
 - `shared/pwa-caches.ts`
 - `shared/sentry-scrub.ts`
 - `shared/speaker-age.ts`

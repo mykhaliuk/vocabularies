@@ -17,10 +17,13 @@ import {
 } from 'workbox-routing';
 import { OFFLINE_HTML } from './offline-html.js';
 import { NetworkFirst, NetworkOnly } from 'workbox-strategies';
+import { APP_SCREENS } from '../shared/app-screens';
 import { PWA_API_CACHE } from '../shared/pwa-caches';
 
 const NAVIGATION_TIMEOUT_MS = 3000;
-const APP_SCREENS = /^\/(feed|saved|discover|profile|login|entries\/[^/]+)\/?$/;
+const SHELL_SCREENS = [...APP_SCREENS, '/login'].map(
+  (path) => new RegExp(`^${path.replace('*', '[^/]+')}/?$`),
+);
 
 const createOfflinePage = () =>
   new Response(OFFLINE_HTML, {
@@ -68,7 +71,9 @@ registerRoute(
 // answer (ADR-0023). Every other navigation keeps the offline page.
 registerRoute(
   ({ request, url, sameOrigin }) =>
-    sameOrigin && request.mode === 'navigate' && APP_SCREENS.test(url.pathname),
+    sameOrigin &&
+    request.mode === 'navigate' &&
+    SHELL_SCREENS.some((screen) => screen.test(url.pathname)),
   ({ event }) => answerNavigation(event, '/app-shell'),
 );
 
@@ -108,12 +113,8 @@ registerRoute(
   'GET',
 );
 
-// Route navigations through Workbox (NetworkOnly = always-fresh SSR, no stale
-// shell) so the catch handler below can serve /offline when the network is
-// gone. Without this, navigations bypass Workbox and the browser shows its
-// native offline screen. Precached prerendered routes (/fr, /uk) are matched
-// by precacheAndRoute above first ('/' by the network-first route at the
-// top), so this only governs uncached navigations.
+// Without this route the browser shows its own page for a failed navigation,
+// and the catch handler below never runs.
 registerRoute(new NavigationRoute(new NetworkOnly()));
 
 // --- offline fallback ---

@@ -18,6 +18,8 @@ const PORT = 3100;
 
 // Linux Chromium builds cannot decode H.264, the only video derivative.
 const VIDEO_SPEC = /video-playback\.spec\.ts/;
+// It sets its own phone viewport, and each test installs the whole precache.
+const OFFLINE_SPEC = /offline-launch\.spec\.ts/;
 // Media behaviour is engine-dependent (VKB-182); the rest of the suite is not.
 const WEBKIT_SPECS =
   /(media-ready|playback-cache|playback-retry|video-playback)\.spec\.ts/;
@@ -125,7 +127,7 @@ export default defineConfig({
     },
     {
       name: 'phone-chromium',
-      testIgnore: VIDEO_SPEC,
+      testIgnore: [VIDEO_SPEC, OFFLINE_SPEC],
       // The iPhone preset defaults to webkit; this is its form factor only.
       use: { ...devices['iPhone 13'], browserName: 'chromium' },
     },

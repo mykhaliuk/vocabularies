@@ -30,13 +30,12 @@ export const readDeviceSession = (): DeviceSession | null => {
   }
 };
 
-const writeDeviceSession = (next: DeviceSession | null) => {
+const writeDeviceSession = (next: DeviceSession) => {
   if (readDeviceSession() === next) return;
   revision += 1;
   remembered = next;
   try {
-    if (next === null) localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, next);
+    localStorage.setItem(STORAGE_KEY, next);
   } catch {
     // `remembered` answers from now on.
     isStorageBlocked = true;
@@ -47,9 +46,16 @@ const writeDeviceSession = (next: DeviceSession | null) => {
 // and another sign in while it travels, and both read 'in'.
 export const readSessionRevision = () => revision;
 
-export const noteStorageChange = (key: string | null) => {
-  if (key === STORAGE_KEY || key === null) revision += 1;
+export const noteOutsideChange = () => {
+  revision += 1;
 };
+
+// A null key means that all of the storage was cleared.
+export const isDeviceSessionChange = (key: string | null) =>
+  key === STORAGE_KEY || key === null;
+
+export const isSignedOut = (session: string | null) =>
+  session === 'out' || session === 'leaving';
 
 // Only an accepted sign-out ends 'leaving'.
 export const rememberSignedIn = () => {
@@ -60,8 +66,11 @@ export const rememberSignedOut = () => {
   if (readDeviceSession() !== 'leaving') writeDeviceSession('out');
 };
 
-export const forgetDeviceSession = () => {
-  if (readDeviceSession() !== 'leaving') writeDeviceSession(null);
+// A new session replaced the cookie, so the old sign-out has nothing left to end.
+// Through 'out', so that a tab of the last person sees a change and closes.
+export const rememberNewSession = () => {
+  writeDeviceSession('out');
+  writeDeviceSession('in');
 };
 
 export const rememberLeaving = () => writeDeviceSession('leaving');

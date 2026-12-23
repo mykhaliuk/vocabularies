@@ -20,9 +20,7 @@ const leaveWhenRefused = async (router: Router) => {
   if ((await probeSession()) !== 'none') return;
   await landing;
   const isRefused = readDeviceSession() === 'out';
-  if (isRefused && usesAuth(router.currentRoute.value)) {
-    await navigateTo('/login');
-  }
+  if (isRefused) await closePrivateScreen();
 };
 
 export default defineNuxtRouteMiddleware(async (to, from) => {
@@ -59,12 +57,10 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
   // re-authorizes every data request anyway. Not while the app shell starts:
   // Nuxt repeats the first navigation from the same address.
   const isHop = usesAuth(from) && usesAuth(to) && !nuxtApp.isHydrating;
-  if (isHop) return;
+  if (isHop && session !== 'out') return;
 
   if (session === 'in') {
-    leaveWhenRefused(useRouter()).catch((error) => {
-      console.error('[auth] sign-in redirect failed', error);
-    });
+    void leaveWhenRefused(useRouter());
     return;
   }
 

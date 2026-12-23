@@ -4,18 +4,14 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LANDING_LOCALES } from '../shared/landing-locales.ts';
 
 const REQUIRED_ADDRESSES = [
   { name: 'the app shell', pattern: /^\/app-shell$/ },
-  {
-    name: 'the English texts',
-    pattern: /^\/_i18n\/[^/]+\/en\/messages\.json$/,
-  },
-  { name: 'the French texts', pattern: /^\/_i18n\/[^/]+\/fr\/messages\.json$/ },
-  {
-    name: 'the Ukrainian texts',
-    pattern: /^\/_i18n\/[^/]+\/uk\/messages\.json$/,
-  },
+  ...LANDING_LOCALES.map((locale) => ({
+    name: `the texts in ${locale}`,
+    pattern: new RegExp(`^/_i18n/[^/]+/${locale}/messages\\.json$`),
+  })),
 ];
 
 const ENTRY =

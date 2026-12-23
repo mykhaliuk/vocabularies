@@ -1,4 +1,5 @@
 import { FONT_FAMILIES, FONT_SUBSETS } from './fonts.config.js';
+import { APP_SCREENS } from './shared/app-screens';
 import {
   landingPrerenderRules,
   landingVercelRoutes,
@@ -20,6 +21,12 @@ export default defineNuxtConfig({
     chokidar: {
       ignored: [(path) => path.includes('/.claude/')],
     },
+  },
+  experimental: {
+    // The data of a prerendered page stays inside its HTML. As a file of its own
+    // it is requested before the app starts, and a silent network then stops a
+    // launch from the precached landing.
+    payloadExtraction: false,
   },
   modules: [
     '@sentry/nuxt/module',
@@ -193,6 +200,12 @@ export default defineNuxtConfig({
     // ADR-0006) for instant first paint and full SEO. The hero form / theme
     // toggle hydrate as small islands on top of the static shell.
     ...landingPrerenderRules(),
+    ...Object.fromEntries(
+      APP_SCREENS.map((path) => [
+        path,
+        { headers: { 'cache-control': 'private, no-store' } },
+      ]),
+    ),
     // The empty page that the service worker opens when a screen of the app gets
     // no answer (ADR-0023).
     '/app-shell': {
