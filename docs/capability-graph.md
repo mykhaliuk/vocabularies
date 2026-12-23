@@ -31,7 +31,7 @@ None — every route has a caller and every call resolves.
 | `GET /api/me` | `composables/useEntitlements.ts`<br>`composables/useProfile.ts`<br>`composables/useSession.ts`<br>`middleware/auth.ts` | _inline_ |
 | `PATCH /api/me` | `composables/useProfile.ts` | `profile.updateDisplayName` |
 | `POST /api/me/avatar` | `composables/useProfile.ts` | _inline_ |
-| `GET /api/me/avatar-url` | `composables/useProfile.ts` | _inline_ |
+| `GET /api/me/avatar-url` | `composables/useKeptPhoto.ts` | _inline_ |
 | `POST /api/me/avatar/confirm` | `composables/useProfile.ts` | `profile.confirmAvatarUpload` |
 | `POST /api/media/confirm` | `composables/useMediaUpload.ts`<br>`pages/dev/media-spike.vue` | `media.confirmMediaUpload` |
 | `POST /api/media/process` | _none — QStash worker callback; the caller is the queue, never the client._ | `media.processUploadedMedia` |
@@ -153,6 +153,7 @@ flowchart LR
     c_components_compose_SpeakerChips_vue["components/compose/SpeakerChips.vue"]
     c_composables_useEntitlements_ts["composables/useEntitlements.ts"]
     c_composables_useEntryPlayback_ts["composables/useEntryPlayback.ts"]
+    c_composables_useKeptPhoto_ts["composables/useKeptPhoto.ts"]
     c_composables_useMagicLink_ts["composables/useMagicLink.ts"]
     c_composables_useMediaUpload_ts["composables/useMediaUpload.ts"]
     c_composables_useProfile_ts["composables/useProfile.ts"]
@@ -273,7 +274,7 @@ flowchart LR
   c_composables_useProfile_ts --> r_PATCH__api_me
   r_PATCH__api_me --> o_profile_updateDisplayName
   c_composables_useProfile_ts --> r_POST__api_me_avatar
-  c_composables_useProfile_ts --> r_GET__api_me_avatar_url
+  c_composables_useKeptPhoto_ts --> r_GET__api_me_avatar_url
   c_composables_useProfile_ts --> r_POST__api_me_avatar_confirm
   r_POST__api_me_avatar_confirm --> o_profile_confirmAvatarUpload
   c_composables_useMediaUpload_ts --> r_POST__api_media_confirm

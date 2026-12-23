@@ -7,6 +7,7 @@ import { DISPLAY_NAME_MAX } from '~/shared/display-name';
 const props = defineProps<{
   profile: PublicUser;
   photoUrl: string | null;
+  isPhotoPending: boolean;
   savingName: boolean;
   uploadingPhoto: boolean;
   isBusy: boolean;
@@ -87,6 +88,7 @@ const pickPhoto = async (event: Event) => {
         height="88"
         @error="emit('photoFailed')"
       />
+      <span v-else-if="isPhotoPending" class="identity__image" />
       <VAvatar v-else :name="shownName" tone="rose" :size="88" />
       <span class="identity__badge" aria-hidden="true">
         <Loader2 v-if="uploadingPhoto" class="identity__spinner" :size="16" />
@@ -196,6 +198,7 @@ const pickPhoto = async (event: Event) => {
   box-sizing: border-box;
   border: 1px solid var(--hairline);
   border-radius: var(--r-pill);
+  background: var(--surface-sunk);
   object-fit: cover;
 }
 

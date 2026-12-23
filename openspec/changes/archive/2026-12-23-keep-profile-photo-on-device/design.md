@@ -37,7 +37,7 @@ app with an older bundle reads it.
 | The answer of `/api/me`, and the kept photo has its `avatarId` | The kept photo, no request |
 | The answer of `/api/me`, and the ids differ | The new photo after one download; the old one is deleted |
 | No answer yet, and the shell already holds this person's `avatarId` | The kept photo, if the ids match |
-| The request failed, and no `avatarId` is known | The kept photo |
+| No `avatarId` is known, also after a failed request | No photo: the device cannot tell whose it is |
 
 The shell loads `/api/me` for the entitlements (`me:entitlements`), so a tap on
 the tab usually has the id before its own request answers. The photo is then on
@@ -54,7 +54,7 @@ storage is full or not available, the photo still shows for that visit.
 ### After an upload
 
 The chosen file goes into the cache under the new `avatarId`. No download
-follows.
+follows. If the person signs out before the upload is confirmed, nothing is kept.
 
 ### Removal
 

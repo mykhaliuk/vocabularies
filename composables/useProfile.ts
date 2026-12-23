@@ -1,4 +1,4 @@
-import type { PublicUser } from '~/server/utils/auth';
+import type { MeResponse, PublicUser } from '~/server/utils/auth';
 
 export type PhotoFailure = 'invalid-type' | 'upload';
 
@@ -20,7 +20,11 @@ export const useProfile = () => {
   // Not `data` itself: a failed refresh resets it, and a refresh must not
   // empty the screen.
   const profile = ref<PublicUser | null>(data.value ?? null);
-  const photoUrl = ref<string | null>(null);
+  // The shell asks for the same account, usually before this tab opens.
+  const { data: shellAccount } = useNuxtData<MeResponse>('me:entitlements');
+  const { photoUrl, showKept, showCurrent, prepareChosen, drop } =
+    useKeptPhoto();
+  const isPhotoBroken = ref(false);
   const savingName = ref(false);
   const uploadingPhoto = ref(false);
 
@@ -34,6 +38,12 @@ export const useProfile = () => {
       profile.value === null &&
       (!isUnauthorized(error.value) || signInFailed.value),
   );
+  const isPhotoPending = computed(
+    () =>
+      Boolean(profile.value?.avatarId) &&
+      photoUrl.value === null &&
+      !isPhotoBroken.value,
+  );
   const isBusy = computed(() => savingName.value || uploadingPhoto.value);
 
   // A request can answer after the person signed out or left the screen.
@@ -45,6 +55,7 @@ export const useProfile = () => {
   const goToSignIn = async () => {
     if (isLeft) return;
     try {
+      if (import.meta.client) await purgePrivateCaches();
       await nuxtApp.runWithContext(() => {
         clearPrivateMemory();
         return navigateTo('/login');
@@ -65,30 +76,43 @@ export const useProfile = () => {
   };
 
   const loadPhoto = async () => {
-    if (!profile.value?.hasAvatar) {
-      photoUrl.value = null;
+    isPhotoBroken.value = false;
+    const id = profile.value?.avatarId;
+    if (!id) {
+      await drop();
       return;
     }
-    try {
-      const { url } = await $fetch<{ url: string }>('/api/me/avatar-url');
-      photoUrl.value = url;
-    } catch (failure) {
-      console.error('[profile] photo load failed', failure);
-    }
+    await showCurrent(id);
+    isPhotoBroken.value = photoUrl.value === null;
   };
 
-  const dropPhoto = () => {
-    photoUrl.value = null;
+  const showPhotoBeforeAnswer = async () => {
+    const id = shellAccount.value?.avatarId;
+    if (id) await showKept(id);
+  };
+
+  const dropPhoto = async () => {
+    isPhotoBroken.value = true;
+    await drop();
+  };
+
+  const adoptProfile = (next: PublicUser) => {
+    profile.value = next;
+    if (shellAccount.value) {
+      shellAccount.value = { ...shellAccount.value, ...next };
+    }
   };
 
   const saveName = async (displayName: string): Promise<boolean> => {
     if (isBusy.value) return false;
     savingName.value = true;
     try {
-      profile.value = await $fetch<PublicUser>('/api/me', {
-        method: 'PATCH',
-        body: { displayName },
-      });
+      adoptProfile(
+        await $fetch<PublicUser>('/api/me', {
+          method: 'PATCH',
+          body: { displayName },
+        }),
+      );
       return true;
     } catch (failure) {
       console.error('[profile] name save failed', failure);
@@ -103,6 +127,7 @@ export const useProfile = () => {
     if (isBusy.value) return null;
     if (!PHOTO_TYPES.includes(file.type)) return 'invalid-type';
     uploadingPhoto.value = true;
+    const showChosen = prepareChosen(file);
     try {
       const { uploadUrl, key } = await $fetch<{
         uploadUrl: string;
@@ -117,11 +142,13 @@ export const useProfile = () => {
         headers: { 'Content-Type': file.type },
       });
       if (!stored.ok) throw new Error(`upload failed: ${stored.status}`);
-      profile.value = await $fetch<PublicUser>('/api/me/avatar/confirm', {
+      const updated = await $fetch<PublicUser>('/api/me/avatar/confirm', {
         method: 'POST',
         body: { key },
       });
-      await loadPhoto();
+      adoptProfile(updated);
+      if (updated.avatarId) await showChosen(updated.avatarId);
+      isPhotoBroken.value = false;
       return null;
     } catch (failure) {
       console.error('[profile] photo upload failed', failure);
@@ -141,18 +168,26 @@ export const useProfile = () => {
   };
 
   watch(error, (failure) => {
-    if (failure) void answerFailure(failure);
+    if (!failure) return;
+    // The shell can have its answer by now, although this request failed.
+    if (!isUnauthorized(failure) && photoUrl.value === null) {
+      void showPhotoBeforeAnswer();
+    }
+    void answerFailure(failure);
   });
   watch(data, (answer) => {
     if (!answer) return;
-    profile.value = answer;
+    adoptProfile(answer);
     void loadPhoto();
   });
-  onMounted(loadPhoto);
+  onMounted(() =>
+    profile.value === null ? showPhotoBeforeAnswer() : loadPhoto(),
+  );
 
   return {
     profile,
     photoUrl,
+    isPhotoPending,
     isLoading,
     hasLoadError,
     savingName,

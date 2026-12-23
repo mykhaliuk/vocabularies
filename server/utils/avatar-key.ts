@@ -29,6 +29,11 @@ export const contentTypeFromKey = (key: string) => {
   return null;
 };
 
+// Names one upload: each one gets its own key, so an unchanged id means an
+// unchanged photo.
+export const avatarIdFromKey = (key: string) =>
+  key.slice(key.lastIndexOf('/') + 1, key.lastIndexOf('.'));
+
 export const mintAvatarKey = (
   userId: string,
   contentType: AvatarContentType,

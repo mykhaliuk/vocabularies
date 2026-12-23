@@ -238,7 +238,7 @@
     "profile": {
       "pageTitle": "Profil · Vocabu",
       "loading": "Chargement de votre profil…",
-      "loadError": "Impossible d'afficher votre nom et votre photo pour l'instant. Le reste fonctionne.",
+      "loadError": "Impossible de charger votre profil pour l'instant. Le reste fonctionne.",
       "name": {
         "title": "Nom",
         "edit": "Modifier le nom",

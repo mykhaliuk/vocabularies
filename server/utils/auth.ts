@@ -6,6 +6,7 @@ import {
 } from 'node:crypto';
 import { resolveSession } from '~/server/domain/auth';
 import { DOMAIN_ERROR_CODES, DomainError } from '~/server/domain/errors';
+import { avatarIdFromKey } from './avatar-key';
 import { SESSION_TTL_MS, verifySession } from './session-jwt';
 import type { H3Event } from 'h3';
 import type { Entitlements } from './entitlements';
@@ -26,6 +27,7 @@ export interface PublicUser {
   email: string;
   displayName: string | null;
   hasAvatar: boolean;
+  avatarId: string | null;
 }
 
 // GET /api/me is the one endpoint that also carries the caller's rights
@@ -73,6 +75,7 @@ export const toPublicUser = (
   email: user.email,
   displayName: user.displayName,
   hasAvatar: Boolean(user.avatarKey),
+  avatarId: user.avatarKey ? avatarIdFromKey(user.avatarKey) : null,
 });
 
 export const setSessionCookie = (event: H3Event, jwt: string) => {

@@ -41,6 +41,7 @@ const switchLanguage = async (code: LocaleCode) => {
 const {
   profile,
   photoUrl,
+  isPhotoPending,
   isLoading,
   hasLoadError,
   savingName,
@@ -61,6 +62,7 @@ await ready;
       v-if="profile"
       :profile="profile"
       :photo-url="photoUrl"
+      :is-photo-pending="isPhotoPending"
       :saving-name="savingName"
       :uploading-photo="uploadingPhoto"
       :is-busy="isBusy"
@@ -68,7 +70,15 @@ await ready;
       :upload-photo="uploadPhoto"
       @photo-failed="dropPhoto"
     />
-    <section v-else class="profile__pending">
+    <section v-else class="profile__pending" :class="{ 'has-photo': photoUrl }">
+      <img
+        v-if="photoUrl"
+        class="profile__photo"
+        :src="photoUrl"
+        alt=""
+        width="88"
+        height="88"
+      />
       <h1 class="profile__title">{{ $t('app.nav.profile') }}</h1>
       <p v-if="isLoading" class="profile__message" role="status">
         {{ $t('app.profile.loading') }}
@@ -138,6 +148,18 @@ await ready;
   gap: var(--space-3);
   min-height: 184px;
   text-align: center;
+}
+
+/* The photo keeps its place when the name arrives. */
+.profile__pending.has-photo {
+  justify-content: flex-start;
+}
+
+.profile__photo {
+  box-sizing: border-box;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+  object-fit: cover;
 }
 
 .profile__title {

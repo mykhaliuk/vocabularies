@@ -2,9 +2,9 @@
 
    Replaces the generated SW so a failed navigation serves the friendly
    /offline page (Workbox setCatchHandler) instead of the browser's native
-   offline screen. The runtime caching below mirrors the previous generateSW
-   `workbox.runtimeCaching` config exactly; only the offline catch handler is
-   new. setCatchHandler fires solely on a *failed* request, so /offline is
+   offline screen. Files in storage have no route here: the
+   page keeps the profile photo itself (composables/useKeptPhoto.ts).
+   setCatchHandler fires solely on a *failed* request, so /offline is
    never served while online (the bug that retired the old navigateFallback). */
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { clientsClaim } from 'workbox-core';
@@ -16,12 +16,8 @@ import {
   setCatchHandler,
 } from 'workbox-routing';
 import { OFFLINE_HTML } from './offline-html.js';
-import {
-  NetworkFirst,
-  NetworkOnly,
-  StaleWhileRevalidate,
-} from 'workbox-strategies';
-import { PWA_API_CACHE, PWA_AVATARS_CACHE } from '../shared/pwa-caches';
+import { NetworkFirst, NetworkOnly } from 'workbox-strategies';
+import { PWA_API_CACHE } from '../shared/pwa-caches';
 
 // No unconditional skipWaiting: a new worker waits for the user (ADR-0015).
 // 'SKIP_WAITING' is the message workbox-window's messageSkipWaiting() posts.
@@ -61,7 +57,7 @@ registerRoute(
 // /offline page that the catch handler serves.
 precacheAndRoute(self.__WB_MANIFEST);
 
-// --- runtime caching (mirrors the former generateSW config) ---
+// --- runtime caching ---
 
 // /api/me* — user data, never served from cache.
 registerRoute(
@@ -80,22 +76,6 @@ registerRoute(
     plugins: [
       new CacheableResponsePlugin({ statuses: [200] }),
       new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 60 * 60 }),
-    ],
-  }),
-  'GET',
-);
-
-// Avatars on R2 (or local MinIO :9100) — stale-while-revalidate.
-registerRoute(
-  ({ url }) =>
-    url.hostname.endsWith('.r2.cloudflarestorage.com') ||
-    ((url.hostname === 'localhost' || url.hostname === '127.0.0.1') &&
-      url.port === '9100'),
-  new StaleWhileRevalidate({
-    cacheName: PWA_AVATARS_CACHE,
-    plugins: [
-      new CacheableResponsePlugin({ statuses: [200] }),
-      new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 }),
     ],
   }),
   'GET',

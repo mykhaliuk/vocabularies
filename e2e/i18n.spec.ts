@@ -71,6 +71,7 @@ test.describe('locale switcher persistence', () => {
           email: 'e2e@example.com',
           displayName: 'E2E',
           hasAvatar: false,
+          avatarId: null,
         },
       }),
     );

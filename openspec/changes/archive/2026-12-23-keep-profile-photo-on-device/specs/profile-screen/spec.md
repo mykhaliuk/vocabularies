@@ -55,8 +55,8 @@ that it does not belong to.
 When the profile request gets no answer or fails with anything but a 401, the
 screen SHALL keep the language, the theme and sign-out usable. In place of the
 name it SHALL show a message and an offer to try again, unless the name is
-already on the screen; then it stays. A photo that the device keeps SHALL stay
-visible. It MUST NOT show the error page.
+already on the screen; then it stays. A kept photo SHALL stay visible when the
+app knows that it belongs to the signed-in person. It MUST NOT show the error page.
 
 #### Scenario: The first request fails
 
@@ -72,6 +72,6 @@ visible. It MUST NOT show the error page.
 
 #### Scenario: The network is lost and the device keeps the photo
 
-- **WHEN** a person who saw their photo before opens the profile tab without a
-  network
+- **WHEN** the network is lost while the app is open, and a person who saw their
+  photo before opens the profile tab
 - **THEN** the photo is on the screen, above the message

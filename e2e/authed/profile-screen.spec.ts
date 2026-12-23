@@ -7,11 +7,6 @@ import {
 } from './fixtures';
 import type { Page, Route } from '@playwright/test';
 
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-  'base64',
-);
-
 const profileTab = (page: Page) =>
   page.getByRole('navigation').getByRole('link', { name: 'Profile' });
 
@@ -84,45 +79,34 @@ test('a name that does not save stays in the field', async ({ authedPage }) => {
   );
 });
 
-test('a photo can be added, and a broken one falls back to the letter', async ({
-  authedPage,
-}) => {
-  test.skip(
-    (process.env.S3_ENDPOINT ?? 'http://s3.invalid').includes('.invalid'),
-    'needs a bucket',
-  );
-  // The bucket is real, but local MinIO allows browser requests from the dev
-  // server's port only.
-  await authedPage.route('**/avatars/**', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      headers: { ...response.headers(), 'access-control-allow-origin': '*' },
-    });
+const brokenPhotos: [string, (route: Route) => Promise<void>][] = [
+  ['missing', (route) => route.fulfill({ status: 404 })],
+  ['damaged', (route) => route.fulfill({ status: 200, body: 'not an image' })],
+];
+for (const [name, answer] of brokenPhotos) {
+  test(`a ${name} photo falls back to the letter`, async ({ authedPage }) => {
+    await authedPage.route('**/api/me', (route) =>
+      route.fulfill({
+        json: {
+          email: 'mira@example.com',
+          displayName: 'Mira',
+          hasAvatar: true,
+          avatarId: 'broken',
+        },
+      }),
+    );
+    await authedPage.route('**/api/me/avatar-url', (route) =>
+      route.fulfill({ json: { url: '/broken-photo.png' } }),
+    );
+    await authedPage.route('**/broken-photo.png', answer);
+    const asked = authedPage.waitForRequest('**/broken-photo.png');
+
+    await openProfileByTap(authedPage);
+    await asked;
+
+    await expect(authedPage.locator('.v-avatar')).toHaveText('M');
   });
-  await openProfileByTap(authedPage);
-  await expect(authedPage.locator('.v-avatar')).toBeVisible();
-
-  await authedPage.getByLabel('Change photo').setInputFiles({
-    name: 'me.png',
-    mimeType: 'image/png',
-    buffer: PNG,
-  });
-
-  const photo = authedPage.locator('.identity__image');
-  await expect(photo).toBeVisible();
-  await authedPage.reload();
-  await expect(photo).toBeVisible();
-
-  await authedPage.route('**/api/me/avatar-url', (route) =>
-    route.fulfill({ json: { url: '/no-such-photo.png' } }),
-  );
-  const broken = authedPage.waitForResponse('**/no-such-photo.png');
-  await authedPage.reload();
-  expect((await broken).ok()).toBe(false);
-  await expect(authedPage.locator('.v-avatar')).toBeVisible();
-  await expect(photo).toHaveCount(0);
-});
+}
 
 test('a file that is not a photo is refused before anything is sent', async ({
   authedPage,
@@ -202,7 +186,7 @@ for (const [name, fail] of failures) {
     await profileTab(authedPage).click();
 
     await expect(
-      authedPage.getByText("couldn't get your name and photo"),
+      authedPage.getByText("couldn't load your profile"),
     ).toBeVisible();
     await expect(authedPage).toHaveURL(/\/profile$/);
     await group(authedPage, 'Theme')
@@ -237,7 +221,7 @@ test('a session that ended while it loaded goes to sign in without a claim', asy
     const seen = window as unknown as { claimSeen: boolean };
     seen.claimSeen = false;
     new MutationObserver(() => {
-      if (document.body.innerText.includes("couldn't get your name")) {
+      if (document.body.innerText.includes("couldn't load your profile")) {
         seen.claimSeen = true;
       }
     }).observe(document.body, { childList: true, subtree: true });

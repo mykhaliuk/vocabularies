@@ -238,7 +238,7 @@
     "profile": {
       "pageTitle": "Profile · Vocabu",
       "loading": "Loading your profile…",
-      "loadError": "We couldn't get your name and photo just now. Everything below still works.",
+      "loadError": "We couldn't load your profile just now. Everything below still works.",
       "name": {
         "title": "Name",
         "edit": "Edit name",

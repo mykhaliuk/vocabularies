@@ -19,7 +19,8 @@ the worker sees an answer that it does not store.
   the device does not have that photo.
 - A new photo replaces the old one at once. The app keeps the file that the
   person chose, so it does not download it back.
-- Without a network the kept photo stays on the screen.
+- If the network is lost while the app is open, the kept photo still shows. After
+  a cold start without a network it waits for the local account data of S2.
 - Sign-out and an ended session remove the photo from the device.
 - The worker's rule for storage files is deleted. It stored nothing.
 

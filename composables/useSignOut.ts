@@ -1,10 +1,10 @@
-import { PWA_API_CACHE, PWA_AVATARS_CACHE } from '~/shared/pwa-caches';
+import { PWA_API_CACHE } from '~/shared/pwa-caches';
 
-const purgePrivateCaches = async () => {
+export const purgePrivateCaches = async () => {
   if (typeof caches === 'undefined') return;
   const results = await Promise.allSettled([
     caches.delete(PWA_API_CACHE),
-    caches.delete(PWA_AVATARS_CACHE),
+    forgetKeptPhoto(),
   ]);
   for (const result of results) {
     if (result.status === 'rejected') {
