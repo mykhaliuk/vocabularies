@@ -26,7 +26,6 @@ IndexedDB, database `vocabu`, version 1, through `idb`.
 - `playback` is never stored.
 - The store of VKB-134 for work that waits to be sent will be separate: the copy
   can be thrown away, and that work cannot.
-- A read of a page gives the same shape as the server: `entries` and `nextCursor`.
 - Inside a transaction the code awaits only IndexedDB requests. Any other `await`
   closes it.
 - Each operation has a limit of 2 seconds. The start of the app, the guard and
@@ -38,10 +37,13 @@ IndexedDB, database `vocabu`, version 1, through `idb`.
   connection of an old tab.
 - A lost connection is opened once more. A failed read never removes words from the
   screen.
+- A change that reaches only the `Map` makes the disk outdated: a deleted word would come
+  back at the next start. So the app then notes that an erase is owed (see below), and the
+  next start copies the words again. Without a network that start has no words.
 
 ## Late answers
 
-`epoch` rises with each erase. `revision` rises with each change that the server
+`epoch` is another value after each erase. `revision` rises with each change that the server
 accepted, also when its answer has no body. Both are read in the transaction that
 writes, so the rules hold between tabs. A counter in the module, as in
 `useKeptPhoto`, counts one tab only.
@@ -66,7 +68,7 @@ writes, so the rules hold between tabs. A counter in the module, as in
 
 ## The erase
 
-One transaction raises `epoch`, sets `isComplete` to false and deletes the words and
+One transaction changes `epoch`, sets `isComplete` to false and deletes the words and
 the account. `epoch` itself is never deleted.
 
 An erase can fail, and a page that works from the `Map` cannot see the disk. So the app
@@ -94,7 +96,9 @@ before the first read of the words. The answers to a new name and a new photo ar
 merged into it, or an offline launch would look for a photo that is already gone.
 
 `/api/me` names the account by its email address. If the kept account is another one,
-one transaction checks `epoch`, erases, and writes the new account.
+it is erased like at the end of a session, with the note, and the new account is written
+after that. A page that cannot read the disk does not know whose words it holds, so it
+notes an erase too.
 
 ## The sync
 
@@ -117,7 +121,10 @@ that the server sent, and "load more" is the same operation.
 - One read at a time in a tab. A first page that is asked for during a full read is
   skipped. A change that the person makes reaches the store by its own answer, so it needs
   no read.
-- A page has 10 seconds. A failed page ends the read until the next trigger.
+- A page has 10 seconds, its body included. A failed page ends the read until the next
+  trigger. The poll reads only the first page, also when the copy is incomplete.
+- A device without a session record asks `/api/me` first. After a refusal the next read
+  closes the private screen.
 - The sync lives in a composable that both layouts of the app start. It runs only when
   `vocabu-session` is `in`, and after the page is mounted.
 
@@ -132,8 +139,9 @@ of a session still deletes it too.
 **Feed.** The page keeps how many words it shows. It reads that many from the store
 when it opens, and again after each write. "Load more" reads the next words from the
 store when the copy is complete. When it is not, it asks the server first and uses the
-store only if that fails, because the kept words can have a hole. The limit of 200
-goes away.
+store only if that fails, because the kept words can have a hole. While the copy is
+incomplete, or older than a screen that the server rendered, the kept words are merged
+into the words on the screen. The limit of 200 goes away.
 
 | Store                      | Screen                       |
 | -------------------------- | ---------------------------- |

@@ -3,13 +3,13 @@
 ### Requirement: Navigating to a screen does not wait on that screen's data
 
 A client-side navigation to the word detail screen or to the profile tab SHALL
-complete without waiting for the screen's data request. Until the data arrives,
-the screen MUST show the copy that the device keeps or, without one, a loading
-state that assistive technology announces as status. The content SHALL then
-replace it without a further navigation.
+complete without waiting for the screen's data. Until the data arrives, the
+screen MUST show the copy that the device keeps or, without one, a loading state
+that assistive technology announces as status. The content SHALL then replace it
+in place.
 
-A full page load that the server answers in time SHALL still deliver the screen
-with its content already rendered, with no loading state in the first paint.
+A full page load that the server answers in time SHALL deliver the screen with
+its content already rendered, with no loading state in the first paint.
 
 #### Scenario: Opening a word from the feed while its request is slow
 

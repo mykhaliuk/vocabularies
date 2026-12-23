@@ -1,3 +1,5 @@
+import type { EntryView, MediaView } from '~/server/utils/entry-view';
+
 export type ComposePhase =
   | 'idle'
   | 'creating'
@@ -103,10 +105,15 @@ const SETTLING_PHASES: ReadonlySet<ComposePhase> = new Set([
 // cancel does.
 const discardEntry = async (entryId: string) => {
   try {
-    await $fetch(`/api/entries/${encodeURIComponent(entryId)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    });
+    await keepWordChange(
+      () =>
+        $fetch(`/api/entries/${encodeURIComponent(entryId)}`, {
+          method: 'DELETE',
+          credentials: 'include',
+        }),
+      (store, _answer, epoch) => store.removeWord(entryId, epoch),
+    );
+    useEntryRemoval().notifyRemoved(entryId);
   } catch (error) {
     console.error('[useMediaUpload] discarding a cancelled word failed', error);
   }
@@ -155,20 +162,26 @@ const toMediaDeclaration = (file: File) => ({
 });
 
 const createEntry = async (input: ComposeInput) => {
-  const created = await $fetch<{
-    entry: { id: string };
-    upload: UploadSlot | null;
-  }>('/api/entries', {
-    method: 'POST',
-    credentials: 'include',
-    body: {
-      word: input.word.trim(),
-      gloss: omitIfBlank(input.gloss),
-      sid: input.sid,
-      story: omitIfBlank(input.story),
-      media: input.file ? toMediaDeclaration(input.file) : undefined,
-    },
-  });
+  const created = await keepWordChange(
+    () =>
+      $fetch<{
+        entry: EntryView;
+        media: MediaView | null;
+        upload: UploadSlot | null;
+      }>('/api/entries', {
+        method: 'POST',
+        credentials: 'include',
+        body: {
+          word: input.word.trim(),
+          gloss: omitIfBlank(input.gloss),
+          sid: input.sid,
+          story: omitIfBlank(input.story),
+          media: input.file ? toMediaDeclaration(input.file) : undefined,
+        },
+      }),
+    (store, { entry, media }, epoch) =>
+      store.addWord({ ...entry, media }, epoch),
+  );
   return { entryId: created.entry.id, upload: created.upload };
 };
 
@@ -395,11 +408,15 @@ export const useMediaUpload = () => {
 
     phase.value = 'finalizing';
     try {
-      await $fetch('/api/media/confirm', {
-        method: 'POST',
-        credentials: 'include',
-        body: { key: slot.key },
-      });
+      await keepWordChange(
+        () =>
+          $fetch('/api/media/confirm', {
+            method: 'POST',
+            credentials: 'include',
+            body: { key: slot.key },
+          }),
+        (store, _answer, epoch) => store.noteChange(epoch),
+      );
     } catch (error) {
       if (!isCancelled(run)) {
         return fail(error, 'We could not start processing.');

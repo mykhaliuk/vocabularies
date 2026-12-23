@@ -75,7 +75,7 @@ test.describe('locale switcher persistence', () => {
         },
       }),
     );
-    await page.route('**/api/entries', (route) =>
+    await page.route('**/api/entries*', (route) =>
       route.fulfill({ json: { entries: [], nextCursor: null } }),
     );
     await page.goto('/login');

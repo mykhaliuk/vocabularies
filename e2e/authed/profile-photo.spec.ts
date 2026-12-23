@@ -89,7 +89,9 @@ test('later visits show the photo without a download', async ({ page }) => {
   expect(storage.downloads).toBe(1);
 });
 
-test('the photo does not wait for the profile request', async ({ page }) => {
+test('the photo and the name do not wait for the profile request', async ({
+  page,
+}) => {
   await openWithPhoto(page);
   await tap(page, 'Feed');
   const gate = Promise.withResolvers<void>();
@@ -101,9 +103,9 @@ test('the photo does not wait for the profile request', async ({ page }) => {
   await tap(page, 'Profile');
 
   await expect(photo(page)).toBeVisible();
-  await expect(page.getByText('Loading your profile')).toBeVisible();
-  gate.resolve();
   await expect(page.getByRole('button', { name: 'Edit name' })).toBeVisible();
+  await expect(page.getByText('Loading your profile')).toHaveCount(0);
+  gate.resolve();
 });
 
 test('a new photo shows at once and is not downloaded back', async ({
@@ -138,17 +140,23 @@ test('a photo changed on another device is downloaded once', async ({
   expect(storage.downloads).toBe(2);
 });
 
-test('without a network the photo stays above the message', async ({
-  page,
-}) => {
+test('without a network the photo and the name are there', async ({ page }) => {
   await openWithPhoto(page);
+  await page.getByLabel('Change photo').setInputFiles(SECOND_PHOTO);
+  await expect.poll(() => widthOf(page)).toBe(512);
   await tap(page, 'Feed');
   await page.context().setOffline(true);
 
   await tap(page, 'Profile');
 
-  await expect(page.getByText("couldn't load your profile")).toBeVisible();
   await expect(photo(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit name' })).toBeVisible();
+
+  await page.close({ runBeforeUnload: false });
+  const reopened = await page.context().newPage();
+  await reopened.goto('/profile');
+  await expect.poll(() => widthOf(reopened)).toBe(512);
+  await expect(reopened.getByText("couldn't load your profile")).toHaveCount(0);
 });
 
 test('signing out during a download leaves no photo behind', async ({

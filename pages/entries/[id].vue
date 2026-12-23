@@ -6,7 +6,10 @@ import {
   CircleAlert,
   Loader2,
 } from 'lucide-vue-next';
-import type { EntryDetailResponse } from '~/server/utils/entry-view';
+import type {
+  EntryDetailResponse,
+  FeedEntryView,
+} from '~/server/utils/entry-view';
 
 definePageMeta({ layout: false, middleware: 'auth' });
 
@@ -31,16 +34,37 @@ const {
 } = await useAsyncData(
   `entry:${entryId}`,
   () =>
-    requestFetch<EntryDetailResponse>(
-      `/api/entries/${encodeURIComponent(entryId)}`,
-    ),
+    import.meta.server
+      ? requestFetch<EntryDetailResponse>(
+          `/api/entries/${encodeURIComponent(entryId)}`,
+        )
+      : fetchWord(entryId),
   { lazy: true },
 );
 
-const entry = computed(() => data.value?.entry ?? null);
-const media = computed(() => data.value?.media ?? null);
+// Not `data` itself: a failed refresh resets it, and a failure must not take a
+// kept word off the screen.
+const shown = shallowRef<EntryDetailResponse | null>(data.value ?? null);
+const entry = computed(() => shown.value?.entry ?? null);
+const media = computed(() => shown.value?.media ?? null);
+
+const showKept = (kept: FeedEntryView | null | undefined) => {
+  if (!kept || shown.value !== null || failure.value === 'gone') return;
+  const { media: keptMedia, ...keptEntry } = kept;
+  shown.value = { entry: keptEntry, media: keptMedia, playback: null };
+};
+
+const isLookingForKept = ref(false);
+const lookForKept = async () => {
+  isLookingForKept.value = true;
+  showKept(await readKeptWord(entryId));
+  isLookingForKept.value = false;
+};
 const isLoading = computed(
-  () => status.value === 'pending' && entry.value === null,
+  () =>
+    status.value === 'pending' &&
+    entry.value === null &&
+    !isLookingForKept.value,
 );
 
 // A 4xx is an answer, not a hiccup: the word is gone, was never there, or
@@ -68,7 +92,10 @@ const UNAUTHORIZED = 401;
 // does not call every successful load a failure.
 type LoadFailure = 'signed-out' | 'gone' | 'hiccup';
 
+const isGone = ref(false);
+
 const failure = computed<LoadFailure | null>(() => {
+  if (isGone.value) return 'gone';
   if (fetchError.value === undefined) return null;
   const status = fetchError.value.statusCode;
   if (status === UNAUTHORIZED) return 'signed-out';
@@ -77,8 +104,32 @@ const failure = computed<LoadFailure | null>(() => {
   return status >= 400 && status < 500 ? 'gone' : 'hiccup';
 });
 
-// Signed out: hand the reader to sign-in. Telling them their word is gone would be a
-// statement of fact about someone else's data that we never checked.
+if (import.meta.client && shown.value === null) {
+  if (useNuxtApp().isHydrating) {
+    // The first render has to match what the server sent.
+    onMounted(lookForKept);
+  } else {
+    const feedWords = useState<FeedEntryView[]>('feed-cache-entries', () => []);
+    showKept(feedWords.value.find(({ id }) => id === entryId));
+    if (shown.value === null) void lookForKept();
+  }
+}
+
+watch(data, (answer) => {
+  if (answer) shown.value = answer;
+});
+
+// Only a 404 says that the word does not exist. A proxy can answer another 4xx.
+const NOT_FOUND = 404;
+
+const dropWord = async () => {
+  isGone.value = true;
+  shown.value = null;
+  await forgetWord(entryId);
+};
+
+// Signed out: hand the reader to sign-in. Telling them their word is gone would
+// be a statement of fact about someone else's data that we never checked.
 const redirectWhenSignedOut = async () => {
   if (failure.value !== 'signed-out') return;
   await navigateTo('/login');
@@ -96,7 +147,8 @@ const stateCopy = computed(() => {
 
 // A client-side load and every retry settle after setup, so the redirect
 // follows the error ref. navigateTo can reject (stale precache, failed chunk).
-watch(fetchError, async () => {
+watch(fetchError, async (loadError) => {
+  if (loadError?.statusCode === NOT_FOUND) await dropWord();
   try {
     await redirectWhenSignedOut();
   } catch (error) {
@@ -112,7 +164,7 @@ const retry = () => refresh();
 // call on the server, where its cache is shared across requests.
 const { primePlayback } = useEntryPlayback();
 watchEffect(() => {
-  const loaded = data.value;
+  const loaded = shown.value;
   if (loaded) primePlayback(loaded.entry.id, loaded.playback);
 });
 
@@ -120,7 +172,6 @@ watchEffect(() => {
 const MEDIA_POLL_INTERVAL_MS = 4000;
 const MEDIA_POLL_MAX_ATTEMPTS = 75;
 const MEDIA_CHECK_TIMEOUT_MS = 10_000;
-const NOT_FOUND = 404;
 
 const processingMediaId = computed(() =>
   media.value?.status === 'processing' ? media.value.mediaId : null,
@@ -130,8 +181,6 @@ const pollDisposal = new AbortController();
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let pollAttempts = 0;
 let isCheckingMedia = false;
-// Bumped by every other write to `data`; a check sent before one is stale.
-let payloadVersion = 0;
 
 const stopMediaPoll = () => {
   if (pollTimer === null) return;
@@ -139,13 +188,10 @@ const stopMediaPoll = () => {
   pollTimer = null;
 };
 
-// $fetch, not refresh(): a failed refresh() resets `data` and renders the
-// load-failure state over a word that was on screen a moment ago.
 const checkMedia = async () => {
   if (isCheckingMedia) return;
   isCheckingMedia = true;
   pollAttempts += 1;
-  const sentAt = payloadVersion;
   // ofetch drops `timeout` whenever a signal is passed, so the timeout is a
   // signal too, and the page's disposal is forwarded into it.
   const check = new AbortController();
@@ -156,27 +202,16 @@ const checkMedia = async () => {
   const timeout = setTimeout(() => check.abort(), MEDIA_CHECK_TIMEOUT_MS);
   try {
     // retry: 0, because the next tick is the retry.
-    const fresh = await $fetch<EntryDetailResponse>(
-      `/api/entries/${encodeURIComponent(entryId)}`,
-      {
-        credentials: 'include',
-        signal: check.signal,
-        retry: 0,
-      },
-    );
-    if (sentAt !== payloadVersion || !data.value) return;
-    // Only the media: the word itself may be older here (a cached response)
-    // than what the screen already shows.
-    data.value = {
-      ...data.value,
-      media: fresh.media,
-      playback: fresh.playback,
-    };
+    shown.value = await fetchWord(entryId, {
+      signal: check.signal,
+      retry: 0,
+    });
   } catch (error) {
     if (pollDisposal.signal.aborted) return;
     const code = (error as { statusCode?: number }).statusCode;
     if (code === NOT_FOUND) {
       stopMediaPoll();
+      await dropWord();
       return;
     }
     if (code === UNAUTHORIZED) {
@@ -324,17 +359,18 @@ const closeDateEditor = async () => {
 const sendSaidAt = async (saidAt: string) => {
   hasDateError.value = false;
   try {
-    const updated = await $fetch<EntryDetailResponse>(
-      `/api/entries/${encodeURIComponent(entryId)}`,
-      { method: 'PATCH', credentials: 'include', body: { saidAt } },
+    const updated = await keepWordChange(
+      () =>
+        $fetch<EntryDetailResponse>(
+          `/api/entries/${encodeURIComponent(entryId)}`,
+          { method: 'PATCH', credentials: 'include', body: { saidAt } },
+        ),
+      (store, answer, epoch) => store.changeWord(answer.entry, epoch),
     );
-    if (!data.value) return true;
-    // useAsyncData hands back a shallowRef, so the payload is replaced
-    // rather than mutated — assigning `.entry` renders nothing. Media and
-    // playback are carried over by identity: a date cannot touch them, and
-    // swapping them would churn the player's props for nothing.
-    payloadVersion += 1;
-    data.value = { ...data.value, entry: updated.entry };
+    if (!shown.value) return true;
+    // Media and playback are carried over by identity: a date cannot touch
+    // them, and swapping them would churn the player's props for nothing.
+    shown.value = { ...shown.value, entry: updated.entry };
     return true;
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode;
@@ -411,15 +447,22 @@ type DeleteOutcome = 'deleted' | 'signed-out' | 'failed';
 
 const requestDelete = async (): Promise<DeleteOutcome> => {
   try {
-    await $fetch(`/api/entries/${encodeURIComponent(entryId)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    });
+    await keepWordChange(
+      () =>
+        $fetch(`/api/entries/${encodeURIComponent(entryId)}`, {
+          method: 'DELETE',
+          credentials: 'include',
+        }),
+      (store, _answer, epoch) => store.removeWord(entryId, epoch),
+    );
     return 'deleted';
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode;
     if (status === UNAUTHORIZED) return 'signed-out';
-    if (status === ALREADY_GONE) return 'deleted';
+    if (status === ALREADY_GONE) {
+      await forgetWord(entryId);
+      return 'deleted';
+    }
     console.error('[entry] delete failed', error);
     return 'failed';
   }
@@ -488,7 +531,6 @@ const editThisWord = () => {
 // rather than navigated back to: re-read in place and the scroll stays put.
 watch(savedVersion, async () => {
   if (savedEntryId.value !== entryId) return;
-  payloadVersion += 1;
   await refresh();
 });
 

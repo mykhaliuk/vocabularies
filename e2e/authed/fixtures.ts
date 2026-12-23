@@ -182,6 +182,7 @@ export const settleDetailHydration = async (page: Page) => {
 };
 
 // How many feed words the app holds in memory, which only a page load empties.
+// A renamed state also reads as 0, so expect the words first and 0 after.
 export const wordsInMemory = (page: Page) =>
   page.evaluate(() => {
     const root = document.querySelector('#__nuxt') as Element & {
@@ -192,6 +193,82 @@ export const wordsInMemory = (page: Page) =>
     const { state } = root.__vue_app__.$nuxt.payload;
     return state['$sfeed-cache-entries']?.length ?? 0;
   });
+
+// The words that this device keeps, newest first. Opening a database that does
+// not exist would create an empty one under the app.
+export const readDevice = (page: Page) =>
+  page.evaluate(async () => {
+    const present = await indexedDB.databases();
+    if (!present.some(({ name }) => name === 'vocabu')) {
+      throw new Error('the device has no database');
+    }
+    const settle = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.addEventListener('success', () => resolve(request.result));
+        request.addEventListener('error', () => reject(request.error));
+      });
+    const database = await settle(indexedDB.open('vocabu'));
+    const transaction = database.transaction(['entries', 'meta']);
+    const meta = transaction.objectStore('meta');
+    const byAge = transaction.objectStore('entries').index('byAge');
+    const [kept, copy, account] = await Promise.all([
+      settle<{ word: string }[]>(byAge.getAll()),
+      settle<{ isComplete: boolean } | undefined>(meta.get('copy')),
+      settle<{ email: string } | undefined>(meta.get('account')),
+    ]);
+    database.close();
+    return {
+      words: kept.map(({ word }) => word).reverse(),
+      isComplete: copy?.isComplete === true,
+      email: account?.email ?? null,
+    };
+  });
+
+interface NuxtRoot extends Element {
+  __vue_app__: {
+    $nuxt: {
+      $router: { push: (path: string) => Promise<unknown> };
+      payload: { data: Record<string, unknown> };
+      _asyncData: Record<string, { data: { value: unknown } } | undefined>;
+    };
+  };
+}
+
+// Without a page load: a word that this page has never seen still comes from
+// the server.
+export const openInApp = (page: Page, path: string) =>
+  page.evaluate(async (address) => {
+    const root = document.querySelector('#__nuxt') as unknown as NuxtRoot;
+    await root.__vue_app__.$nuxt.$router.push(address);
+  }, path);
+
+// As on a device that never had an answer about the account.
+export const forgetAccount = async (page: Page) => {
+  await expect.poll(async () => (await readDevice(page)).email).toBeTruthy();
+  await page.evaluate(async () => {
+    const root = document.querySelector('#__nuxt') as unknown as NuxtRoot;
+    const { payload, _asyncData } = root.__vue_app__.$nuxt;
+    payload.data['me:entitlements'] = undefined;
+    const shell = _asyncData['me:entitlements'];
+    if (shell) shell.data.value = undefined;
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('vocabu');
+      request.addEventListener('error', () => reject(request.error));
+      request.addEventListener('success', () => {
+        const database = request.result;
+        const transaction = database.transaction('meta', 'readwrite');
+        transaction.objectStore('meta').delete('account');
+        transaction.addEventListener('complete', () => {
+          database.close();
+          resolve();
+        });
+      });
+    });
+  });
+};
+
+export const wordsOnDevice = async (page: Page) =>
+  (await readDevice(page)).words;
 
 interface AuthedFixtures {
   authedPage: Page;

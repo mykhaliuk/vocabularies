@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Loader2 } from 'lucide-vue-next';
+import type { EntryDetailResponse } from '~/server/utils/entry-view';
 import type { SpeakerView } from '~/server/utils/speaker-view';
 
 // Compose bottom sheet (prototype compose.jsx / compose-dark screenshot),
@@ -301,24 +302,35 @@ const onKeep = async () => {
 // being present as "re-point the speaker", and its absence as "leave it" —
 // which would make deselecting a person impossible from here.
 const writeFields = (entryId: string) =>
-  $fetch(`/api/entries/${encodeURIComponent(entryId)}`, {
-    method: 'PATCH',
-    credentials: 'include',
-    timeout: WRITE_TIMEOUT_MS,
-    body: {
-      word: word.value.trim(),
-      gloss: gloss.value.trim(),
-      story: story.value.trim(),
-      sid: sid.value ?? null,
-    },
-  });
+  keepWordChange(
+    () =>
+      $fetch<EntryDetailResponse>(
+        `/api/entries/${encodeURIComponent(entryId)}`,
+        {
+          method: 'PATCH',
+          credentials: 'include',
+          timeout: WRITE_TIMEOUT_MS,
+          body: {
+            word: word.value.trim(),
+            gloss: gloss.value.trim(),
+            story: story.value.trim(),
+            sid: sid.value ?? null,
+          },
+        },
+      ),
+    (store, answer, epoch) => store.changeWord(answer.entry, epoch),
+  );
 
 const dropMedia = (entryId: string) =>
-  $fetch(`/api/entries/${encodeURIComponent(entryId)}/media`, {
-    method: 'DELETE',
-    credentials: 'include',
-    timeout: WRITE_TIMEOUT_MS,
-  });
+  keepWordChange(
+    () =>
+      $fetch(`/api/entries/${encodeURIComponent(entryId)}/media`, {
+        method: 'DELETE',
+        credentials: 'include',
+        timeout: WRITE_TIMEOUT_MS,
+      }),
+    (store, _answer, epoch) => store.removeMoment(entryId, epoch),
+  );
 
 // First and alone, and the row writes last — ADR-0016.
 const saveMedia = async (entryId: string) => {

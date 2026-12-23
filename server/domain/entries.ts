@@ -97,6 +97,11 @@ export interface FeedPageOptions {
   before: FeedCursor | null;
 }
 
+export interface FeedPage {
+  words: EntryWithMedia[];
+  hasNext: boolean;
+}
+
 // Own feed, newest first, keyset-paginated by (createdAt, id) — the id
 // tiebreak keeps pages stable when rows share a timestamp (now() is a
 // transaction timestamp). The row comparison matches the DESC sort order.
@@ -107,7 +112,7 @@ export interface FeedPageOptions {
 export const getFeedPage = async (
   ownerId: string,
   options: FeedPageOptions,
-): Promise<EntryWithMedia[]> => {
+): Promise<FeedPage> => {
   const db = useDb();
   const conditions = [eq(entries.ownerId, ownerId)];
   if (options.before) {
@@ -137,14 +142,16 @@ export const getFeedPage = async (
 
   // Two confirmed pendings on one entry would duplicate its row through the
   // join; the first (newest-first order) wins.
-  const page: EntryWithMedia[] = [];
+  const words: EntryWithMedia[] = [];
   const seen = new Set<string>();
   for (const { entry, speaker, media: mediaRow, pending } of rows) {
     if (seen.has(entry.id)) continue;
     seen.add(entry.id);
-    page.push({ entry, speaker, media: mediaRow ?? pending });
+    words.push({ entry, speaker, media: mediaRow ?? pending });
   }
-  return page;
+  // The rows, not the words: a dropped duplicate would look like the end of the
+  // feed, and a device deletes the words that it keeps after the end.
+  return { words, hasNext: rows.length === options.limit };
 };
 
 export const getOwnEntry = async (

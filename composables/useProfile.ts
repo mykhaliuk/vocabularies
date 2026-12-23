@@ -85,9 +85,12 @@ export const useProfile = () => {
     isPhotoBroken.value = photoUrl.value === null;
   };
 
-  const showPhotoBeforeAnswer = async () => {
-    const id = shellAccount.value?.avatarId;
-    if (id) await showKept(id);
+  const showBeforeAnswer = async () => {
+    const known = shellAccount.value ?? (await readKeptAccount());
+    if (!known || isLeft || profile.value !== null) return;
+    profile.value = known;
+    if (known.avatarId) await showKept(known.avatarId);
+    isPhotoBroken.value = photoUrl.value === null;
   };
 
   const dropPhoto = async () => {
@@ -169,9 +172,7 @@ export const useProfile = () => {
   watch(error, (failure) => {
     if (!failure) return;
     // The shell can have its answer by now, although this request failed.
-    if (!isUnauthorized(failure) && photoUrl.value === null) {
-      void showPhotoBeforeAnswer();
-    }
+    if (!isUnauthorized(failure)) void showBeforeAnswer();
     void answerFailure(failure);
   });
   watch(data, (answer) => {
@@ -179,9 +180,7 @@ export const useProfile = () => {
     adoptProfile(answer);
     void loadPhoto();
   });
-  onMounted(() =>
-    profile.value === null ? showPhotoBeforeAnswer() : loadPhoto(),
-  );
+  onMounted(() => (profile.value === null ? showBeforeAnswer() : loadPhoto()));
 
   return {
     profile,

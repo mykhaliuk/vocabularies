@@ -1,4 +1,5 @@
 import {
+  forgetAccount,
   expect,
   settleHydration,
   signIn,
@@ -147,6 +148,7 @@ test('the screen opens before its data and the settings already work', async ({
   authedPage,
 }) => {
   await settleHydration(authedPage);
+  await forgetAccount(authedPage);
   const gate = Promise.withResolvers<void>();
   await authedPage.route('**/api/me', async (route) => {
     await gate.promise;
@@ -181,6 +183,7 @@ for (const [name, fail] of failures) {
     authedPage,
   }) => {
     await settleHydration(authedPage);
+    await forgetAccount(authedPage);
     await authedPage.route('**/api/me', fail);
 
     await profileTab(authedPage).click();
@@ -264,16 +267,17 @@ test('an answer that arrives after the person left does not move them', async ({
     await answerJson(401)(route);
   });
   await saveName(authedPage, 'Mira');
+  // Not the feed: it reads words, and after a refusal that read leads to sign-in.
   await authedPage
     .getByRole('navigation')
-    .getByRole('link', { name: 'Feed' })
+    .getByRole('link', { name: 'Saved' })
     .click();
-  await expect(authedPage).toHaveURL(/\/feed$/);
+  await expect(authedPage).toHaveURL(/\/saved$/);
 
   const late = authedPage.waitForResponse('**/api/me');
   gate.resolve();
   await late;
   await authedPage.waitForTimeout(500);
 
-  await expect(authedPage).toHaveURL(/\/feed$/);
+  await expect(authedPage).toHaveURL(/\/saved$/);
 });

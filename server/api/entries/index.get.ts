@@ -36,17 +36,17 @@ export default defineEventHandler(async (event): Promise<FeedResponse> => {
     throw createError({ statusCode: 400, statusMessage: 'invalid cursor' });
   }
 
-  const page = await getFeedPage(user.id, { limit, before });
+  const { words, hasNext } = await getFeedPage(user.id, { limit, before });
 
   setResponseHeader(event, 'Cache-Control', 'no-store');
-  const last = page[page.length - 1];
+  const last = words[words.length - 1];
   return {
-    entries: page.map(({ entry, speaker, media }) => ({
+    entries: words.map(({ entry, speaker, media }) => ({
       ...toEntryView(entry, speaker),
       media: media ? toMediaView(media) : null,
     })),
     nextCursor:
-      page.length === limit && last
+      hasNext && last
         ? formatCursor(last.entry.createdAt, last.entry.id)
         : null,
   };

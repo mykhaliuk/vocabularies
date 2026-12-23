@@ -7,6 +7,8 @@
 // The ComposeSheet is here without that FAB: the ⋯ menu's "edit word" is what
 // raises it (entry-actions-spec §Flow).
 defineProps<{ title?: string }>();
+
+useWordSync();
 </script>
 
 <template>

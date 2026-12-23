@@ -15,6 +15,10 @@ crystallizes during planning, add it here in the same PR.
   being remembered.
 - **loved** — the heart-marked state of an entry. The term is _loved_ — not
   "liked", "starred", or "favorited" — and only the heart ever fills.
+- **kept words** — the copy of the person's words on their device. It can be
+  thrown away at any moment: the server holds the words themselves.
+- **full read** — one unbroken read of all the words from the server, newest to
+  oldest. After it the kept words are complete.
 - **collection** — a named group of words curated by a user.
 - **magic link** — the emailed one-time sign-in link; the only way in, there
   are no passwords.

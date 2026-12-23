@@ -45,6 +45,8 @@ export interface EntryView {
   story: string | null;
   collection: string | null;
   createdAt: string;
+  // Moves with the text of the word, not with its moment.
+  updatedAt: string;
 }
 
 export interface MediaView {
@@ -113,6 +115,7 @@ export const toEntryView = (
   story: entry.story,
   collection: entry.collection,
   createdAt: entry.createdAt.toISOString(),
+  updatedAt: entry.updatedAt.toISOString(),
 });
 
 export const toMediaView = (row: MediaRow): MediaView => ({

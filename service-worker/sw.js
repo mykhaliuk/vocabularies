@@ -6,9 +6,7 @@
    page keeps the profile photo itself (composables/useKeptPhoto.ts).
    setCatchHandler fires solely on a *failed* request, so /offline is
    never served while online (the bug that retired the old navigateFallback). */
-import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { clientsClaim } from 'workbox-core';
-import { ExpirationPlugin } from 'workbox-expiration';
 import { matchPrecache, precacheAndRoute } from 'workbox-precaching';
 import {
   NavigationRoute,
@@ -16,7 +14,7 @@ import {
   setCatchHandler,
 } from 'workbox-routing';
 import { OFFLINE_HTML } from './offline-html.js';
-import { NetworkFirst, NetworkOnly } from 'workbox-strategies';
+import { NetworkOnly } from 'workbox-strategies';
 import { APP_SCREENS } from '../shared/app-screens';
 import { PWA_API_CACHE } from '../shared/pwa-caches';
 
@@ -81,37 +79,11 @@ registerRoute(
 // /offline page that the catch handler serves.
 precacheAndRoute(self.__WB_MANIFEST);
 
-// --- runtime caching ---
-
-// /api/me* — user data, never served from cache.
-registerRoute(
-  ({ url, sameOrigin }) =>
-    sameOrigin && /^\/api\/me(\/|$|\?)/.test(url.pathname),
-  new NetworkOnly(),
-  'GET',
-);
-
-// A magic link signs the person in on its first request, so it gets no limit and
-// no copy: its answer can hold the confirmation code.
-registerRoute(
-  ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/api/auth/'),
-  new NetworkOnly(),
-  'GET',
-);
-
-// Other same-origin /api/* — network-first with a short timeout + tiny cache.
-registerRoute(
-  ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/api/'),
-  new NetworkFirst({
-    cacheName: PWA_API_CACHE,
-    networkTimeoutSeconds: 3,
-    plugins: [
-      new CacheableResponsePlugin({ statuses: [200] }),
-      new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 60 * 60 }),
-    ],
-  }),
-  'GET',
-);
+// The app keeps the words itself (ADR-0024), so no answer of the API is cached
+// here. The cache of the previous version goes away.
+self.addEventListener('activate', (event) => {
+  event.waitUntil(caches.delete(PWA_API_CACHE));
+});
 
 // Without this route the browser shows its own page for a failed navigation,
 // and the catch handler below never runs.

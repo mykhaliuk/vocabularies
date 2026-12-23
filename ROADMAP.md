@@ -114,7 +114,8 @@ tables live in the Linear project document «Roadmap M17–M22».
 
 ## Out of scope for v0
 
-In-browser recording, follows, IndexedDB sync, friends-only visibility.
+In-browser recording, follows, friends-only visibility. The words on the device
+left this list with ADR-0023 and ADR-0024.
 
 ## Closed before M10 (hardening pass)
 

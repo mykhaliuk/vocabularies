@@ -1,3 +1,7 @@
+<script setup lang="ts">
+useWordSync();
+</script>
+
 <!-- Authed app shell: frosted brand top bar + floating glass bottom nav
      (docs/design/prototype/project/Vocabu/chrome.jsx). -->
 <template>

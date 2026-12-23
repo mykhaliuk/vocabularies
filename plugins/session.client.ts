@@ -11,9 +11,14 @@ const readApiPath = (request: RequestInfo | URL): string | null => {
   return isApi ? url.pathname : null;
 };
 
-const recordAnswer = async (path: string, response: Response) => {
-  if (response.status === UNAUTHORIZED) await endSessionOnDevice();
-  else if (response.ok && path === '/api/me') await confirmSessionOnDevice();
+// Their answers show the account: a read, a new name, a new photo.
+const ACCOUNT_PATHS = ['/api/me', '/api/me/avatar/confirm'];
+
+const recordAccount = async (response: Response, askedEpoch: string) => {
+  const wasSignedIn = readDeviceSession() === 'in';
+  await confirmSessionOnDevice();
+  const epoch = wasSignedIn ? askedEpoch : await readKeptEpoch();
+  await keepAccount(await response.clone().json(), epoch);
 };
 
 // window.fetch, because Nuxt imports its $fetch and gives no place to set it up.
@@ -30,10 +35,16 @@ const watchRequests = () => {
     if (!(await deliverSignOut())) {
       throw new TypeError('the sign-out did not reach the server yet');
     }
+    const isAccount = ACCOUNT_PATHS.includes(path);
+    const askedEpoch = isAccount ? await readKeptEpoch() : null;
     const revisionAtStart = readSessionRevision();
     const response = await send(request, options);
     const isLate = revisionAtStart !== readSessionRevision();
-    if (!isLate) await recordAnswer(path, response);
+    if (isLate) return response;
+    if (response.status === UNAUTHORIZED) await endSessionOnDevice();
+    if (response.ok && askedEpoch !== null) {
+      await recordAccount(response, askedEpoch);
+    }
     return response;
   };
   window.fetch = sendWatched as typeof window.fetch;
@@ -41,6 +52,7 @@ const watchRequests = () => {
 
 export default defineNuxtPlugin(async (nuxtApp) => {
   if (takeNewSessionCookie()) await startSessionOnDevice();
+  else if (isEraseOwed()) void eraseKeptWords(oweErase());
 
   // Before the delivery starts: the server can accept the sign-out while the
   // page still loads, and the page is private all the same.

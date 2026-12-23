@@ -1,0 +1,291 @@
+// Keeps the words on the device true to the server (ADR-0024).
+import type {
+  EntryDetailResponse,
+  FeedResponse,
+} from '~/server/utils/entry-view';
+import type { MeResponse } from '~/server/utils/auth';
+import type { KeptAccount, KeptPage, WordKey } from '~/utils/word-store';
+
+const PAGE_LIMIT = 50;
+const PAGE_TIMEOUT_MS = 10_000;
+const MAX_ATTEMPTS = 3;
+const FULL_READ_AGE_MS = 5 * 60_000;
+
+type ReadKind = 'first' | 'all';
+type ReadOutcome = 'kept' | 'erased' | 'failed';
+
+// Rises when the kept words change.
+export const wordsVersion = ref(0);
+export const wordsReading = ref<'idle' | 'running' | 'failed'>('idle');
+
+const keptWords = createWordStore({
+  isEraseOwed,
+  onOutdatedDisk: () => {
+    if (!isEraseOwed()) oweErase();
+  },
+  onChange: () => {
+    wordsVersion.value += 1;
+  },
+});
+
+const canShowKeptData = () => readDeviceSession() === 'in';
+
+// The worker of the previous version answers /api/ from its own cache. An
+// address that is new each time has no old answer there.
+const createFreshQuery = () => ({ fresh: crypto.randomUUID() });
+
+// --- what the screens read ---
+
+export const readKeptFeed = async (
+  atLeast: number,
+  through: WordKey | null,
+): Promise<KeptPage | null> =>
+  canShowKeptData() ? keptWords.readFeed(atLeast, through) : null;
+
+export const readKeptWord = async (id: string) =>
+  canShowKeptData() ? keptWords.readWord(id) : null;
+
+export const readKeptAccount = async (): Promise<KeptAccount | null> =>
+  canShowKeptData() ? keptWords.readAccount() : null;
+
+export const fetchWord = async (
+  id: string,
+  options: { signal?: AbortSignal; retry?: number } = {},
+): Promise<EntryDetailResponse> => {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const asked = await keptWords.readCopy();
+    const answer = await $fetch<EntryDetailResponse>(
+      `/api/entries/${encodeURIComponent(id)}`,
+      { ...options, credentials: 'include', query: createFreshQuery() },
+    );
+    const word = { ...answer.entry, media: answer.media };
+    const outcome = await keptWords.writeReadWord(word, asked);
+    if (outcome !== 'stale') return answer;
+  }
+  throw new Error('the word changed during each attempt to read it');
+};
+
+// --- the read of all the words ---
+
+interface PageAnswer {
+  outcome: ReadOutcome;
+  nextCursor: string | null;
+}
+
+// Not `timeout`: ofetch stops counting when the headers arrive.
+const fetchPage = async (cursor: string | null): Promise<FeedResponse> => {
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), PAGE_TIMEOUT_MS);
+  try {
+    return await $fetch<FeedResponse>('/api/entries', {
+      credentials: 'include',
+      query: {
+        ...createFreshQuery(),
+        limit: PAGE_LIMIT,
+        ...(cursor === null ? {} : { cursor }),
+      },
+      signal: limit.signal,
+      retry: false,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const readPage = async (
+  cursor: string | null,
+  isWholeRead: boolean,
+): Promise<PageAnswer> => {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    if (!canShowKeptData()) return { outcome: 'erased', nextCursor: null };
+    const asked = await keptWords.readCopy();
+    const page = await fetchPage(cursor);
+    const outcome = await keptWords.writePage(page, {
+      cursor,
+      asked,
+      isWholeRead,
+    });
+    if (outcome !== 'stale') return { outcome, nextCursor: page.nextCursor };
+  }
+  return { outcome: 'failed', nextCursor: null };
+};
+
+// plugins/session.client.ts recorded the refusal of the server by now. Not for
+// 'leaving': sign-out leads to another screen itself.
+const leaveWhenRefused = async () => {
+  if (readDeviceSession() === 'out') await closePrivateScreen();
+};
+
+let lastFullReadAt = 0;
+
+// Until then the kept words can be older than the words on the screen.
+let hasFirstPage = false;
+export const hasReadFirstWords = () => hasFirstPage;
+
+const readPages = async (kind: ReadKind): Promise<ReadOutcome> => {
+  const isWholeRead = kind === 'all';
+  // A device that knows nothing about a session asks before it shows anything.
+  if (readDeviceSession() === null) await probeSession();
+  try {
+    let cursor: string | null = null;
+    do {
+      const answer: PageAnswer = await readPage(cursor, isWholeRead);
+      if (answer.outcome !== 'kept') {
+        await leaveWhenRefused();
+        return answer.outcome;
+      }
+      hasFirstPage = true;
+      cursor = answer.nextCursor;
+    } while (isWholeRead && cursor !== null);
+    if (isWholeRead) lastFullReadAt = Date.now();
+    return 'kept';
+  } catch (error) {
+    console.error('[words] read failed', error);
+    await leaveWhenRefused();
+    return 'failed';
+  }
+};
+
+let running: Promise<void> | null = null;
+let runningKind: ReadKind = 'first';
+let isFullReadWanted = false;
+
+const runReads = async (kind: ReadKind, canGrow: boolean) => {
+  wordsReading.value = 'running';
+  let restarts = 0;
+  let outcome: ReadOutcome = 'kept';
+  runningKind = kind;
+  for (;;) {
+    outcome = await readPages(runningKind);
+    const canRestart =
+      outcome === 'erased' && canShowKeptData() && restarts < MAX_ATTEMPTS;
+    if (canRestart) restarts += 1;
+    // A first page can show that words are missing after it.
+    const isIncomplete =
+      canGrow &&
+      outcome === 'kept' &&
+      runningKind === 'first' &&
+      !(await keptWords.readCopy()).isComplete;
+    const isNeeded = isFullReadWanted && outcome !== 'failed';
+    isFullReadWanted = false;
+    if (!canRestart && !isIncomplete && !isNeeded) break;
+    runningKind = 'all';
+  }
+  wordsReading.value = outcome === 'kept' ? 'idle' : 'failed';
+};
+
+const startRead = (kind: ReadKind, canGrow = true): Promise<void> => {
+  if (running) {
+    if (kind === 'all' && runningKind === 'first') isFullReadWanted = true;
+    return running;
+  }
+  running = runReads(kind, canGrow).finally(() => {
+    running = null;
+  });
+  return running;
+};
+
+export const readFirstWords = () => startRead('first');
+// The poll comes every few seconds: a failing later page must not come with it.
+export const pollFirstWords = () => startRead('first', false);
+export const readAllWords = () => startRead('all');
+
+// For a feed that cannot trust its kept words to have no hole.
+export const readWordsAfter = async (last: WordKey) => {
+  try {
+    const { outcome, nextCursor } = await readPage(cursorOf(last), false);
+    if (outcome !== 'kept') throw new Error(`the page was ${outcome}`);
+    return { isEnd: nextCursor === null };
+  } catch (error) {
+    await leaveWhenRefused();
+    throw error;
+  }
+};
+
+const readAllWordsWhenOld = () => {
+  if (Date.now() - lastFullReadAt > FULL_READ_AGE_MS) void readAllWords();
+};
+
+// Both shells of the app call this. A hop between them unmounts one and mounts
+// the other.
+let shells = 0;
+
+export const useWordSync = () => {
+  const { isHydrating, payload } = useNuxtApp();
+  const { data: renderedAccount } = useNuxtData<MeResponse>('me:entitlements');
+  // No request leaves the browser for an account that came with the page.
+  const accountFromServer =
+    isHydrating && payload.serverRendered ? renderedAccount.value : null;
+
+  // One function for each shell: the next one mounts before the last one leaves,
+  // and a shared listener would go with the last one.
+  const readWhenOnline = () => void readAllWords();
+  const readWhenVisible = () => {
+    if (document.visibilityState === 'visible') readAllWordsWhenOld();
+  };
+
+  onMounted(async () => {
+    shells += 1;
+    window.addEventListener('online', readWhenOnline);
+    document.addEventListener('visibilitychange', readWhenVisible);
+    if (accountFromServer) {
+      const { epoch } = await keptWords.readCopy();
+      await keepAccount(accountFromServer, epoch);
+    }
+    readAllWordsWhenOld();
+  });
+  onUnmounted(() => {
+    shells -= 1;
+    window.removeEventListener('online', readWhenOnline);
+    document.removeEventListener('visibilitychange', readWhenVisible);
+  });
+};
+
+// --- what the person changes ---
+
+export const readKeptEpoch = async () => (await keptWords.readCopy()).epoch;
+
+// The epoch is read before the request: an answer that comes after the end of
+// the session must not be kept.
+export const keepWordChange = async <T>(
+  send: () => Promise<T>,
+  keep: (store: typeof keptWords, answer: T, epoch: string) => Promise<unknown>,
+): Promise<T> => {
+  const epoch = await readKeptEpoch();
+  const answer = await send();
+  await keep(keptWords, answer, epoch);
+  return answer;
+};
+
+export const forgetWord = async (id: string) =>
+  keptWords.removeWord(id, await readKeptEpoch());
+
+// --- whose words they are ---
+
+const readAgainAfterErase = () => {
+  lastFullReadAt = 0;
+  hasFirstPage = false;
+  if (shells > 0 && canShowKeptData()) void readAllWords();
+};
+
+export const keepAccount = async (account: KeptAccount, epoch: string) => {
+  if (!canShowKeptData()) return;
+  if ((await keptWords.writeAccount(account, epoch)) !== 'other') return;
+  await purgePrivateData(oweErase());
+  clearPrivateMemory();
+  const { epoch: nextEpoch } = await keptWords.readCopy();
+  if (canShowKeptData()) await keptWords.writeAccount(account, nextEpoch);
+};
+
+export const forgetWordsInMemory = () => keptWords.forgetMemory();
+
+// `note` comes from oweErase(), which must run before the session changes.
+export const eraseKeptWords = async (note: string) => {
+  // Also when the disk finishes late: the words that were read meanwhile are in
+  // the memory only.
+  await keptWords.eraseAll(() => {
+    settleErase(note);
+    readAgainAfterErase();
+  });
+  readAgainAfterErase();
+};

@@ -1,10 +1,17 @@
 const SIGN_OUT_WAIT_MS = 3000;
 
+const FEED_STATE_KEYS = [
+  'feed-cache-entries',
+  'feed-has-more',
+  'feed-is-complete',
+];
+
 // Sign-out and sign-in navigate client-side, so in-memory data would otherwise
 // survive into the next account's session.
 export const clearPrivateMemory = () => {
-  clearNuxtState(['feed-cache-entries', 'feed-cache-cursor'], { reset: true });
+  clearNuxtState(FEED_STATE_KEYS, { reset: true });
   clearNuxtData('feed');
+  forgetWordsInMemory();
   // Not clearNuxtState: the compose sheet is still mounted and reads these.
   const { editedEntry, editedMedia } = useCompose();
   editedEntry.value = null;
@@ -39,8 +46,9 @@ export const useSignOut = () => {
     signingOut.value = true;
     // Left by a link whose page never started the app. It would undo this.
     takeNewSessionCookie();
+    const eraseNote = oweErase();
     rememberLeaving();
-    await purgePrivateCaches();
+    await purgePrivateData(eraseNote);
     await waitAtMost(deliverSignOut(), SIGN_OUT_WAIT_MS);
     signingOut.value = false;
     clearPrivateMemory();

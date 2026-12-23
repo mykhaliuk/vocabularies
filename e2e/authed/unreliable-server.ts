@@ -12,6 +12,7 @@ interface Fault {
   delayMs: number;
   answerDelayMs: number;
   status: number | null;
+  method: string | null;
 }
 
 type Reachability = 'up' | 'down' | 'silent';
@@ -67,7 +68,11 @@ export const startUnreliableServer = async () => {
       request.socket.destroy();
       return;
     }
-    const fault = faults.find(({ pattern }) => pattern.test(request.url ?? ''));
+    const fault = faults.find(
+      ({ pattern, method }) =>
+        pattern.test(request.url ?? '') &&
+        (method === null || method === request.method),
+    );
     if (fault?.status) {
       response.writeHead(fault.status, { 'content-type': 'text/plain' });
       response.end('fault');
@@ -89,6 +94,7 @@ export const startUnreliableServer = async () => {
       delayMs: 0,
       answerDelayMs: 0,
       status: null,
+      method: null,
       ...fault,
     });
   };
@@ -109,10 +115,16 @@ export const startUnreliableServer = async () => {
     },
     delay: (pattern: RegExp, delayMs: number) => addFault(pattern, { delayMs }),
     // The app server works at once; only its answer travels slowly.
-    delayAnswer: (pattern: RegExp, answerDelayMs: number) =>
-      addFault(pattern, { answerDelayMs }),
+    delayAnswer: (
+      pattern: RegExp,
+      answerDelayMs: number,
+      method: string | null = null,
+    ) => addFault(pattern, { answerDelayMs, method }),
     failWith: (pattern: RegExp, status: number) =>
       addFault(pattern, { status }),
+    forgetFaults: () => {
+      faults.length = 0;
+    },
     close: () => {
       disconnect();
       server.close();

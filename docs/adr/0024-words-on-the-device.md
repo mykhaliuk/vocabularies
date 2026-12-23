@@ -1,8 +1,8 @@
 # ADR-0024: the device keeps a full copy of the words
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-23
-- Refs: VKB-127, VKB-132, `openspec/changes/keep-words-on-device`; follows
+- Refs: VKB-127, VKB-132, `openspec/specs/words-on-device/spec.md`; follows
   ADR-0023 and replaces its one-hour cache of the API
 
 ## Context

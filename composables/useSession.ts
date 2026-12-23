@@ -16,35 +16,44 @@ import type { ProbeResult } from '~/utils/device-session';
 const PROBE_TIMEOUT_MS = 3000;
 const SIGN_OUT_TIMEOUT_MS = 10_000;
 
-export const purgePrivateCaches = async () => {
-  if (typeof caches === 'undefined') return;
+// The worker of the previous version still fills this cache.
+const deleteSavedAnswers = async () => {
+  if (typeof caches !== 'undefined') await caches.delete(PWA_API_CACHE);
+};
+
+// `eraseNote` comes from oweErase(), which must run before the session changes.
+export const purgePrivateData = async (eraseNote: string) => {
   const results = await Promise.allSettled([
-    caches.delete(PWA_API_CACHE),
+    eraseKeptWords(eraseNote),
+    deleteSavedAnswers(),
     forgetKeptPhoto(),
   ]);
   for (const result of results) {
     if (result.status === 'rejected') {
-      console.error('[session] cache purge failed', result.reason);
+      console.error('[session] removal of private data failed', result.reason);
     }
   }
 };
 
 export const endSessionOnDevice = async () => {
+  const eraseNote = oweErase();
   rememberSignedOut();
-  await purgePrivateCaches();
+  await purgePrivateData(eraseNote);
 };
 
 // The purge is for a new sign-in: an answer that was still travelling when the
 // last person signed out can enter the cache after their own purge.
 export const confirmSessionOnDevice = async () => {
-  const isNewSignIn = readDeviceSession() !== 'in';
+  if (readDeviceSession() === 'in') return;
+  const eraseNote = oweErase();
   rememberSignedIn();
-  if (isNewSignIn) await purgePrivateCaches();
+  await purgePrivateData(eraseNote);
 };
 
 export const startSessionOnDevice = async () => {
+  const eraseNote = oweErase();
   rememberNewSession();
-  await purgePrivateCaches();
+  await purgePrivateData(eraseNote);
 };
 
 const sendSignOut = async (): Promise<boolean> => {

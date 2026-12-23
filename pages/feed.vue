@@ -14,95 +14,70 @@ useHead(() => ({ title: t('app.feed.pageTitle') }));
 const POLL_INTERVAL_MS = 4000;
 const POLL_MAX_ATTEMPTS = 75; // ~5 minutes, matching the worker's own ceiling
 
+const FIRST_WORDS = 20;
+
 const entries = useState<FeedEntryView[]>('feed-cache-entries', () => []);
-const nextCursor = useState<string | null>('feed-cache-cursor', () => null);
-const loadingMore = ref(false);
+// More kept words, or more on the server than this page holds.
+const hasMore = useState('feed-has-more', () => false);
+// Every word of the person is known, so an empty list means "no words".
+const isComplete = useState('feed-is-complete', () => false);
 
-// A hard load also lands with a seeded cache (its own SSR pass); only
-// isHydrating tells it from a revisit, and only before the seeding below.
-const isRevisit = !useNuxtApp().isHydrating && entries.value.length > 0;
-
-const FEED_CACHE_MAX_ENTRIES = 200;
-
-// Responses apply in request order; an older in-flight response is dropped.
-let fetchSeq = 0;
-let appliedSeq = 0;
-let asyncDataSeq = 0;
-
-const isOlderThan = (entry: FeedEntryView, boundary: FeedEntryView) =>
-  entry.createdAt < boundary.createdAt ||
-  (entry.createdAt === boundary.createdAt && entry.id < boundary.id);
-
-// Fresh page 1 replaces the window it covers; paged-in entries below it
-// survive as the tail. A trimmed tail gets a client-minted cursor —
-// "<createdAt>_<id>" (server/api/entries/index.get.ts).
-const applyFirstPage = (res: FeedResponse | null | undefined, seq: number) => {
-  if (!res || seq <= appliedSeq) return;
-  appliedSeq = seq;
-  const fresh = res.entries;
-  const boundary = fresh[fresh.length - 1];
-  if (!boundary) {
-    entries.value = [];
-    nextCursor.value = res.nextCursor;
-    return;
-  }
-  const tail = entries.value.filter((entry) => isOlderThan(entry, boundary));
-  const kept = [...fresh, ...tail].slice(0, FEED_CACHE_MAX_ENTRIES);
-  entries.value = kept;
-  if (tail.length === 0) {
-    nextCursor.value = res.nextCursor;
-  } else if (kept.length < fresh.length + tail.length) {
-    const lastKept = kept[kept.length - 1] as FeedEntryView;
-    nextCursor.value = `${lastKept.createdAt}_${lastKept.id}`;
-  }
-};
-
-// Tab hops skip the auth middleware probe — a 401 here IS the
-// re-authorization answer and must not hide behind the cached words.
-const isUnauthorized = (error: unknown) => {
-  const status = error as { statusCode?: number; status?: number };
-  return status?.statusCode === 401 || status?.status === 401;
-};
-
-const handleSignedOut = () => {
-  entries.value = [];
-  nextCursor.value = null;
-  // Or the seed below replants it for the next account in this tab.
-  clearNuxtData('feed');
-  return navigateTo('/login');
-};
-
-// No feed request survives leaving the page: a late resolution would write
-// into a later visit (or account) with a stale seq watermark.
-const disposal = new AbortController();
-
-// useRequestFetch forwards the incoming request's cookies during SSR (a bare
-// $fetch to an internal route does not), so the first render is authenticated
-// instead of 401ing into the error state. On the client it is a normal $fetch.
-//
-// Without `lazy` this await suspends the route transition itself — the
-// VKB-144 freeze; with it, client navigation lands at once and SSR still
-// awaits the data.
+// useRequestFetch forwards the cookies of the incoming request, so the first
+// render is authenticated. In the browser the words come from the device, and
+// useWordSync keeps those true.
 const requestFetch = useRequestFetch();
-const { data, status, error, refresh } = await useAsyncData(
+const { data, status } = await useAsyncData(
   'feed',
-  () => {
-    asyncDataSeq = ++fetchSeq;
-    return requestFetch<FeedResponse>('/api/entries');
-  },
-  { lazy: true, immediate: entries.value.length === 0 },
+  () => requestFetch<FeedResponse>('/api/entries'),
+  { immediate: import.meta.server },
 );
+if (import.meta.server && data.value) {
+  entries.value = data.value.entries;
+  hasMore.value = data.value.nextCursor !== null;
+  isComplete.value = data.value.nextCursor === null;
+}
 
-// Server-pass seed; hydration gets it via the useState payload. Seq is
-// minted because a cached `data` never ran the handler — asyncDataSeq
-// would still be 0 and lose to appliedSeq's 0.
-if (entries.value.length === 0) applyFirstPage(data.value, ++fetchSeq);
-// In setup, where SSR still tracks the redirect; a watcher can lose the
-// race against response finalization.
-if (error.value && isUnauthorized(error.value)) await handleSignedOut();
-watch(data, (res) => applyFirstPage(res, asyncDataSeq));
-watch(error, async (raw) => {
-  if (raw && isUnauthorized(raw)) await handleSignedOut();
+const { isHydrating, payload } = useNuxtApp();
+const isServerRendered =
+  import.meta.server || (isHydrating && payload.serverRendered === true);
+const hasServerFailed = isServerRendered && status.value === 'error';
+const hasServerWords = isServerRendered && !hasServerFailed;
+
+let isLeft = false;
+let latestLook = 0;
+let wantedCount = FIRST_WORDS;
+const hasLooked = ref(isServerRendered);
+
+// The kept words can lack words that are on the screen, or be older: the server
+// rendered the screen, or the storage lost something.
+const mergeWords = (kept: FeedEntryView[]) => {
+  const byId = new Map(entries.value.map((entry) => [entry.id, entry]));
+  for (const entry of kept) {
+    const onScreen = byId.get(entry.id);
+    const isOutdated =
+      onScreen !== undefined && onScreen.updatedAt > entry.updatedAt;
+    if (!isOutdated) byId.set(entry.id, entry);
+  }
+  return [...byId.values()].sort((a, b) => (isOlderThan(a, b) ? 1 : -1));
+};
+
+const showKeptWords = async () => {
+  const look = ++latestLook;
+  const kept = await readKeptFeed(wantedCount, entries.value.at(-1) ?? null);
+  if (isLeft || look !== latestLook) return;
+  hasLooked.value = true;
+  if (kept === null) return;
+  const canReplace =
+    kept.isComplete && (!hasServerWords || hasReadFirstWords());
+  entries.value = canReplace ? kept.words : mergeWords(kept.words);
+  hasMore.value = kept.hasMore;
+  isComplete.value = kept.isComplete;
+};
+
+const isOpening = ref(false);
+watch(wordsVersion, () => {
+  isOpening.value = false;
+  void showKeptWords();
 });
 
 const { removedIds } = useEntryRemoval();
@@ -110,59 +85,48 @@ const visibleEntries = computed(() =>
   entries.value.filter((entry) => !removedIds.value.includes(entry.id)),
 );
 
+const hasReachedEnd = ref(false);
+const canLoadMore = computed(
+  () => hasMore.value || (!isComplete.value && !hasReachedEnd.value),
+);
 const isEmpty = computed(
-  () => visibleEntries.value.length === 0 && nextCursor.value === null,
-);
-
-const isInitialLoading = computed(
-  () => status.value === 'pending' && entries.value.length === 0,
-);
-const revalidating = ref(false);
-const isRefreshing = computed(
-  () =>
-    revalidating.value ||
-    (status.value === 'pending' && entries.value.length > 0),
+  () => visibleEntries.value.length === 0 && !canLoadMore.value,
 );
 const hasLoadError = computed(
-  () => status.value === 'error' && visibleEntries.value.length === 0,
+  () =>
+    visibleEntries.value.length === 0 &&
+    canLoadMore.value &&
+    (wordsReading.value === 'failed' ||
+      (hasServerFailed && wordsReading.value === 'idle')),
 );
 
-const retry = async () => {
-  try {
-    await refresh();
-  } catch (error) {
-    console.error('feed retry failed', error);
-  }
-};
+const isRefreshing = computed(
+  () => isOpening.value && entries.value.length > 0,
+);
 
+const loadingMore = ref(false);
 const loadMoreFailed = ref(false);
 
 const loadMore = async () => {
-  const cursor = nextCursor.value;
-  if (!cursor || loadingMore.value) return;
+  const last = entries.value.at(-1);
+  if (!last || loadingMore.value) return;
   loadingMore.value = true;
   loadMoreFailed.value = false;
+  const shownCount = entries.value.length;
+  let hasFailed = false;
   try {
-    const res = await $fetch<FeedResponse>(
-      '/api/entries?cursor=' + encodeURIComponent(cursor),
-      { credentials: 'include', signal: disposal.signal },
-    );
-    // A refresh landing mid-flight can already carry rows from this page.
-    const known = new Set(entries.value.map((entry) => entry.id));
-    const appended = res.entries.filter((entry) => !known.has(entry.id));
-    entries.value = [...entries.value, ...appended];
-    nextCursor.value = res.nextCursor;
-  } catch (error) {
-    if (disposal.signal.aborted) return;
-    if (isUnauthorized(error)) {
-      await handleSignedOut();
-      return;
+    if (!isComplete.value) {
+      const { isEnd } = await readWordsAfter(last);
+      hasReachedEnd.value = isEnd;
     }
+  } catch (error) {
     console.error('feed loadMore failed', error);
-    loadMoreFailed.value = true;
-  } finally {
-    loadingMore.value = false;
+    hasFailed = true;
   }
+  wantedCount = shownCount + FIRST_WORDS;
+  await showKeptWords();
+  loadMoreFailed.value = hasFailed && entries.value.length === shownCount;
+  loadingMore.value = false;
 };
 
 // Keyed by WHICH entries are processing, not merely whether any are. The
@@ -178,42 +142,13 @@ const processingKey = computed(() =>
     .join(','),
 );
 
-// Single-flight; the seq guard covers the one writer this flag cannot see
-// (the asyncData resolutions).
-let refreshInFlight = false;
-
-const refreshFirstPage = async () => {
-  if (refreshInFlight) return;
-  refreshInFlight = true;
-  const seq = ++fetchSeq;
-  try {
-    const res = await $fetch<FeedResponse>('/api/entries', {
-      credentials: 'include',
-      signal: disposal.signal,
-    });
-    applyFirstPage(res, seq);
-  } catch (error) {
-    if (disposal.signal.aborted) return;
-    if (isUnauthorized(error)) {
-      await handleSignedOut();
-      return;
-    }
-    console.error('feed refresh failed', error);
-  } finally {
-    refreshInFlight = false;
-  }
-};
-
-// isRevisit, not cache-non-empty: a hard load reaches here with its own
-// SSR's seed and would double-fetch every first load.
 onMounted(async () => {
-  if (!isRevisit) return;
-  revalidating.value = true;
-  try {
-    await refreshFirstPage();
-  } finally {
-    revalidating.value = false;
-  }
+  // Older kept words must not replace the words that the server rendered.
+  if (hasServerWords) return;
+  isOpening.value = true;
+  await showKeptWords();
+  await readFirstWords();
+  isOpening.value = false;
 });
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -235,7 +170,7 @@ const startPolling = () => {
       stopPolling();
       return;
     }
-    void refreshFirstPage();
+    void pollFirstWords();
   }, POLL_INTERVAL_MS);
 };
 
@@ -248,18 +183,17 @@ watch(
   { immediate: true },
 );
 
-// A word composed via the sheet lands as a processing entry, and an edited
-// one can pick up fresh media the same way; pull either into view right
-// away. The refresh changes the processing set, so the watcher above
-// restarts the poll with a fresh attempt budget.
+// An upload can outlast the attempts of the poll, and its word is processed only
+// after it.
 const { postedVersion, savedVersion } = useCompose();
 watch([postedVersion, savedVersion], () => {
-  void refreshFirstPage();
+  stopPolling();
+  if (processingKey.value !== '') startPolling();
 });
 
 onUnmounted(() => {
   stopPolling();
-  disposal.abort();
+  isLeft = true;
 });
 </script>
 
@@ -279,13 +213,19 @@ onUnmounted(() => {
         <CircleAlert :size="30" />
       </span>
       <p class="feed__state-msg">{{ $t('app.feed.loadError') }}</p>
-      <VButton variant="secondary" size="sm" @click="retry">
+      <VButton variant="secondary" size="sm" @click="readAllWords">
         <template #left><RotateCcw :size="16" /></template>
         {{ $t('offline.tryAgain') }}
       </VButton>
     </div>
 
-    <div v-else-if="isInitialLoading" class="feed__state" role="status">
+    <FeedEmptyState v-else-if="isEmpty" />
+
+    <div
+      v-else-if="visibleEntries.length === 0 && hasLooked"
+      class="feed__state"
+      role="status"
+    >
       <span
         class="feed__state-icon feed__state-icon--loading"
         aria-hidden="true"
@@ -295,9 +235,7 @@ onUnmounted(() => {
       <p class="feed__state-msg">{{ $t('app.feed.loading') }}</p>
     </div>
 
-    <FeedEmptyState v-else-if="isEmpty" />
-
-    <div v-else class="feed__list">
+    <div v-else-if="visibleEntries.length > 0" class="feed__list">
       <template v-for="(entry, index) in visibleEntries" :key="entry.id">
         <div v-if="index > 0" class="feed__divider" aria-hidden="true" />
         <FeedEntryCard :entry="entry" />
@@ -306,7 +244,7 @@ onUnmounted(() => {
       <div class="feed__divider" aria-hidden="true" />
       <div class="feed__footer">
         <button
-          v-if="nextCursor"
+          v-if="canLoadMore"
           type="button"
           class="feed__more"
           :disabled="loadingMore"
@@ -318,7 +256,7 @@ onUnmounted(() => {
               : $t('app.feed.loadMore')
           }}
         </button>
-        <p v-else-if="visibleEntries.length > 0" class="feed__end">
+        <p v-else class="feed__end">
           {{ $t('app.feed.end') }}
         </p>
       </div>

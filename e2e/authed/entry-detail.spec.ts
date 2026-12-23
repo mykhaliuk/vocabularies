@@ -1,4 +1,4 @@
-import { expect, settleHydration, test } from './fixtures';
+import { expect, openInApp, settleHydration, test } from './fixtures';
 import type { Locator, Page } from '@playwright/test';
 
 // The word detail screen, read half (VKB-108). Everything here is seeded
@@ -61,13 +61,13 @@ const discColours = (disc: Locator) =>
 // request never reaches page.route at all. So these specs hydrate the feed
 // first, arm the route, and then tap the card.
 const failEntryRequest = (page: Page, entryId: string, status: number) =>
-  page.route(`**/api/entries/${entryId}`, (route) =>
+  page.route(`**/api/entries/${entryId}*`, (route) =>
     route.fulfill({ status, contentType: 'application/json', body: '{}' }),
   );
 
 const holdEntryRequest = async (page: Page, entryId: string) => {
   const gate = Promise.withResolvers<void>();
-  await page.route(`**/api/entries/${entryId}`, async (route) => {
+  await page.route(`**/api/entries/${entryId}*`, async (route) => {
     await gate.promise;
     await route.continue();
   });
@@ -106,7 +106,7 @@ const stageEntryMedia = async (page: Page, entryId: string) => {
     failWith: 0,
     reads: 0,
   };
-  await page.route(`**/api/entries/${entryId}`, async (route) => {
+  await page.route(`**/api/entries/${entryId}*`, async (route) => {
     if (route.request().method() !== 'GET') {
       await route.continue();
       return;
@@ -519,13 +519,11 @@ test.describe('word detail (authed)', () => {
     test('a load that fell over offers a retry, and does not say gone', async ({
       authedPage,
     }) => {
-      const entryId = await createEntry(authedPage, { word: 'appo' });
-
-      await authedPage.reload();
       await settleHydration(authedPage);
+      const entryId = await createEntry(authedPage, { word: 'appo' });
       await failEntryRequest(authedPage, entryId, 500);
 
-      await authedPage.getByRole('link', { name: /appo/ }).click();
+      await openInApp(authedPage, `/entries/${entryId}`);
       await expect(authedPage).toHaveURL(/\/entries\//);
 
       // A 500 says nothing about the word: it may be sitting there perfectly
@@ -579,18 +577,17 @@ test.describe('word detail (authed)', () => {
 test.describe('while the word is still loading', () => {
   test.use({ serviceWorkers: 'block' });
 
-  test('a tapped word opens at once and fills in when it answers', async ({
+  test('a word opens at once and fills in when it answers', async ({
     authedPage,
   }) => {
+    await settleHydration(authedPage);
     const entryId = await createEntry(authedPage, {
       word: 'appo',
       gloss: 'held back',
     });
-    await authedPage.reload();
-    await settleHydration(authedPage);
     const gate = await holdEntryRequest(authedPage, entryId);
 
-    await authedPage.getByRole('link', { name: /appo/ }).click();
+    await openInApp(authedPage, `/entries/${entryId}`);
 
     await expect(authedPage).toHaveURL(new RegExp(`/entries/${entryId}$`));
     const loading = authedPage.locator('.detail__state[role="status"]');
@@ -605,12 +602,11 @@ test.describe('while the word is still loading', () => {
   test('a word deleted before it loaded says so, without a retry', async ({
     authedPage,
   }) => {
-    const entryId = await createEntry(authedPage, { word: 'appo' });
-    await authedPage.reload();
     await settleHydration(authedPage);
+    const entryId = await createEntry(authedPage, { word: 'appo' });
     await failEntryRequest(authedPage, entryId, 404);
 
-    await authedPage.getByRole('link', { name: /appo/ }).click();
+    await openInApp(authedPage, `/entries/${entryId}`);
 
     await expect(authedPage).toHaveURL(/\/entries\//);
     await expect(

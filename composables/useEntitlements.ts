@@ -23,8 +23,14 @@ export const useEntitlements = () => {
     requestFetch<MeResponse>('/api/me'),
   );
 
+  const kept = ref<Entitlements | null>(null);
+  onMounted(async () => {
+    if (data.value) return;
+    kept.value = (await readKeptAccount())?.entitlements ?? null;
+  });
+
   const entitlements = computed<Entitlements | null>(
-    () => data.value?.entitlements ?? null,
+    () => data.value?.entitlements ?? kept.value,
   );
   const isLoaded = computed(() => entitlements.value !== null);
   const canUploadVideo = computed(

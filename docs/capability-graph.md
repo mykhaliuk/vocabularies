@@ -20,10 +20,10 @@ None — every route has a caller and every call resolves.
 | `POST /api/auth/poll` | `composables/useSigninPoll.ts` | `auth.findArmedClaim` |
 | `GET /api/cron/ratelimit-probe` | _none — invoked by Vercel Cron (vercel.json), never by a client_ | _inline_ |
 | `GET /api/dev/error` | _none — called by hand to check Sentry on dev_ | _inline_ |
-| `GET /api/entries` | `pages/feed.vue` | `entries.getFeedPage` |
+| `GET /api/entries` | `composables/useWords.ts`<br>`pages/feed.vue` | `entries.getFeedPage` |
 | `POST /api/entries` | `composables/useMediaUpload.ts` | `entries.createEntry` |
 | `DELETE /api/entries/:id` | `composables/useMediaUpload.ts`<br>`pages/entries/[id].vue` | `entries.deleteOwnEntry` |
-| `GET /api/entries/:id` | `composables/useEntryPlayback.ts`<br>`pages/entries/[id].vue` | `entries.getOwnEntry` |
+| `GET /api/entries/:id` | `composables/useEntryPlayback.ts`<br>`composables/useWords.ts`<br>`pages/entries/[id].vue` | `entries.getOwnEntry` |
 | `PATCH /api/entries/:id` | `components/compose/Sheet.vue`<br>`pages/entries/[id].vue` | `entries.updateOwnEntry` |
 | `DELETE /api/entries/:id/media` | `components/compose/Sheet.vue` | `entries.removeEntryMedia` |
 | `POST /api/entries/:id/media` | `composables/useMediaUpload.ts` | `entries.attachEntryMedia` |
@@ -162,6 +162,7 @@ flowchart LR
     c_composables_useProfile_ts["composables/useProfile.ts"]
     c_composables_useSession_ts["composables/useSession.ts"]
     c_composables_useSigninPoll_ts["composables/useSigninPoll.ts"]
+    c_composables_useWords_ts["composables/useWords.ts"]
     c_middleware_auth_ts["middleware/auth.ts"]
     c_pages_dev_media_spike_vue["pages/dev/media-spike.vue"]
     c_pages_entries__id__vue["pages/entries/[id].vue"]
@@ -250,6 +251,7 @@ flowchart LR
   r_POST__api_auth_magic_link --> o_auth_mintSigninToken
   c_composables_useSigninPoll_ts --> r_POST__api_auth_poll
   r_POST__api_auth_poll --> o_auth_findArmedClaim
+  c_composables_useWords_ts --> r_GET__api_entries
   c_pages_feed_vue --> r_GET__api_entries
   r_GET__api_entries --> o_entries_getFeedPage
   c_composables_useMediaUpload_ts --> r_POST__api_entries
@@ -258,6 +260,7 @@ flowchart LR
   c_pages_entries__id__vue --> r_DELETE__api_entries__id
   r_DELETE__api_entries__id --> o_entries_deleteOwnEntry
   c_composables_useEntryPlayback_ts --> r_GET__api_entries__id
+  c_composables_useWords_ts --> r_GET__api_entries__id
   c_pages_entries__id__vue --> r_GET__api_entries__id
   r_GET__api_entries__id --> o_entries_getOwnEntry
   c_components_compose_Sheet_vue --> r_PATCH__api_entries__id

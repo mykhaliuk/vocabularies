@@ -3,127 +3,46 @@ import {
   expect,
   findMagicLink,
   serverLogSize,
-  settleHydration,
-  signIn,
-  test as base,
   uniqueEmail,
   wordsInMemory,
+  wordsOnDevice,
 } from './fixtures';
 import { NEW_SESSION_COOKIE } from '../../shared/new-session';
-import { PWA_API_CACHE } from '../../shared/pwa-caches';
-import { APP_ORIGIN, startUnreliableServer } from './unreliable-server';
-import type { UnreliableServer } from './unreliable-server';
+import {
+  NEVER_MS,
+  RAW_KEY,
+  SLOWER_THAN_THE_LIMIT_MS,
+  askForLink,
+  expectApp,
+  expectSignIn,
+  launchFromHomeScreen,
+  navigation,
+  openProfile,
+  openWithWorker,
+  rememberedSession,
+  sessionCookie,
+  signOut,
+  signOutWithoutNetwork,
+  statusWithCookie,
+  test,
+} from './unreliable-app';
 import type { Page } from '@playwright/test';
 
-const RAW_KEY = /\b(?:app|login|magicLink|offline)\.[a-z]\w*/;
-const SLOWER_THAN_THE_LIMIT_MS = 6000;
-const NEVER_MS = 60_000;
-const AFTER_THE_LIMIT = { timeout: 15_000 };
-
-const test = base.extend<{ server: UnreliableServer; app: Page }>({
-  // oxlint-disable-next-line no-empty-pattern
-  server: async ({}, use) => {
-    const server = await startUnreliableServer();
-    await use(server);
-    server.close();
-  },
-  // Signed in, on the feed, with the worker in control: ready to lose the
-  // network.
-  app: async ({ browser, server }, use) => {
-    const context = await browser.newContext({
-      baseURL: server.origin,
-      viewport: { width: 390, height: 844 },
-    });
-    const page = await context.newPage();
-    await signIn(page);
-    await openWithWorker(page, '/feed');
-    await use(page);
-    await context.close();
-  },
-});
-
-const openWithWorker = async (page: Page, path: string) => {
-  await page.goto(path);
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-  await settleHydration(page);
-  await expect.poll(() => rememberedSession(page)).toBe('in');
+const keepOneWord = async (page: Page) => {
+  await page.request.post('/api/entries', { data: { word: 'bapple' } });
+  await openWithWorker(page, '/feed');
+  await expect.poll(() => wordsOnDevice(page)).toEqual(['bapple']);
 };
 
-const openProfile = async (page: Page) => {
-  await page.goto('/profile');
-  await settleHydration(page);
-};
-
-const launchFromHomeScreen = async (page: Page) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'standalone', { value: true });
+const addressesInCaches = (page: Page) =>
+  page.evaluate(async () => {
+    const addresses: string[] = [];
+    for (const name of await caches.keys()) {
+      const requests = await (await caches.open(name)).keys();
+      addresses.push(...requests.map(({ url }) => new URL(url).pathname));
+    }
+    return addresses;
   });
-  await page.goto('/');
-};
-
-const navigation = (page: Page) => page.getByRole('navigation');
-const signInForm = (page: Page) =>
-  page.getByRole('textbox', { name: 'Your email' });
-
-const expectApp = async (page: Page, address: RegExp) => {
-  await expect(page).toHaveURL(address, AFTER_THE_LIMIT);
-  await expect(navigation(page)).toBeVisible(AFTER_THE_LIMIT);
-  await expect(page.locator('body')).not.toContainText(RAW_KEY);
-};
-
-const expectSignIn = async (page: Page) => {
-  await expect(page).toHaveURL(/\/login$/, AFTER_THE_LIMIT);
-  await expect(signInForm(page)).toBeVisible();
-  await expect(page.locator('body')).not.toContainText(RAW_KEY);
-};
-
-const rememberedSession = (page: Page) =>
-  page.evaluate(() => localStorage.getItem('vocabu-session'));
-
-const signOut = async (page: Page) => {
-  await openProfile(page);
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page).toHaveURL(/:\d+\/$/, { timeout: 8000 });
-};
-
-const signOutWithoutNetwork = async (page: Page, server: UnreliableServer) => {
-  await openProfile(page);
-  server.goDown();
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page).toHaveURL(/:\d+\/$/);
-  expect(await rememberedSession(page)).toBe('leaving');
-};
-
-const askForLink = async (page: Page, email: string) => {
-  const send = page.getByRole('button', { name: 'Send me a link' });
-  await expect(async () => {
-    await signInForm(page).fill('');
-    await signInForm(page).fill(email);
-    await expect(send).toBeEnabled({ timeout: 500 });
-  }).toPass();
-  await send.click();
-};
-
-const sessionCookie = async (page: Page) => {
-  const cookies = await page.context().cookies();
-  const session = cookies.find(({ name }) => name === 'vocabu_session');
-  if (!session) throw new Error('the page has no session cookie');
-  return `vocabu_session=${session.value}`;
-};
-
-const statusWithCookie = async (cookie: string) => {
-  const answer = await fetch(`${APP_ORIGIN}/api/me`, {
-    headers: { cookie },
-  });
-  return answer.status;
-};
-
-const savedAnswers = (page: Page) =>
-  page.evaluate(async (name) => {
-    const cache = await caches.open(name);
-    const requests = await cache.keys();
-    return requests.map(({ url }) => new URL(url).pathname);
-  }, PWA_API_CACHE);
 
 test('a launch without a network opens the feed', async ({ app, server }) => {
   server.goDown();
@@ -267,27 +186,23 @@ test('the page with a confirmation code is not kept on the device', async ({
   await app.goto(`${link.pathname}${link.search}`);
 
   await expect(app.getByRole('status')).toHaveText(/^\s*\d{4}\s*$/);
-  await app.evaluate(() => fetch('/api/entries'));
-  await expect.poll(() => savedAnswers(app)).toContain('/api/entries');
-  expect(await savedAnswers(app)).not.toContain('/api/auth/callback');
+  expect(await addressesInCaches(app)).not.toContain('/api/auth/callback');
 });
 
-test('a refusal removes the answers that the device kept', async ({ app }) => {
-  await app.evaluate(() => fetch('/api/entries'));
-  await expect.poll(() => savedAnswers(app)).toContain('/api/entries');
+test('a refusal removes the words that the device kept', async ({ app }) => {
+  await keepOneWord(app);
 
   await app.context().clearCookies({ name: 'vocabu_session' });
   await navigation(app).getByRole('link', { name: 'Profile' }).click();
 
   await expectSignIn(app);
-  expect(await savedAnswers(app)).toEqual([]);
+  expect(await wordsOnDevice(app)).toEqual([]);
 });
 
 test('a link from another device removes what the last person left', async ({
   app,
 }) => {
-  await app.evaluate(() => fetch('/api/entries'));
-  await expect.poll(() => savedAnswers(app)).toContain('/api/entries');
+  await keepOneWord(app);
   const email = uniqueEmail('elsewhere');
   const offset = await serverLogSize();
   await app.request.post('/api/auth/magic-link', { data: { email } });
@@ -296,7 +211,7 @@ test('a link from another device removes what the last person left', async ({
   await app.goto(`${link.pathname}${link.search}`);
 
   await expect(app).toHaveURL(/\/feed$/);
-  await expect.poll(() => savedAnswers(app)).toEqual([]);
+  await expect.poll(() => wordsOnDevice(app)).toEqual([]);
 });
 
 test('a sign-out without a network ends the session at the next launch', async ({
@@ -404,8 +319,10 @@ test('a sign-out closes the other tabs, also without a network', async ({
   app,
   server,
 }) => {
+  await keepOneWord(app);
   const otherTab = await app.context().newPage();
   await openWithWorker(otherTab, '/feed');
+  expect(await wordsInMemory(otherTab)).toBe(1);
 
   await signOutWithoutNetwork(app, server);
 

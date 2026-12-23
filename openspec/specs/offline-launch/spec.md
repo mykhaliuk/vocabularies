@@ -82,13 +82,14 @@ other request that needs a session.
 ### Requirement: The end of a session removes saved answers
 
 When a session ends, by sign-out or by a refusal of the server, the app SHALL
-remove the saved answers of the server from the device.
+remove the saved answers of the server from the device: the words, the account
+and the photo.
 
 #### Scenario: Another person signs in on the same browser
 
 - **WHEN** the session of one person ends, another person signs in, and the
   network fails
-- **THEN** no word of the first person appears
+- **THEN** no word, name or photo of the first person appears
 
 #### Scenario: A second tab
 

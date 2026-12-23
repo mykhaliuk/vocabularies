@@ -234,7 +234,7 @@ export default defineNuxtConfig({
     // deployment is public (production).
     useCredentials: true,
     // injectManifest: a custom service-worker/sw.js serves the friendly
-    // /offline page on failed navigations (runtime caching lives there now).
+    // /offline page on failed navigations. The app keeps its data itself.
     strategies: 'injectManifest',
     srcDir: 'service-worker',
     filename: 'sw.js',

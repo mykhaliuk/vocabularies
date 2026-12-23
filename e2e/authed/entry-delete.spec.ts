@@ -300,7 +300,7 @@ test.describe('when the network answers differently', () => {
 
     let servedStale = 0;
     await authedPage.route(
-      (url) => url.pathname === '/api/entries' && url.search === '',
+      (url) => url.pathname === '/api/entries',
       async (route) => {
         if (route.request().method() !== 'GET') {
           await route.continue();
@@ -321,12 +321,12 @@ test.describe('when the network answers differently', () => {
     await authedPage.getByRole('button', { name: /delete word/i }).click();
     await expect(authedPage).toHaveURL(/\/feed$/);
 
-    // Nuxt flips the URL before the feed's fetch resolves, so the counter has
-    // to be read after something the stubbed page rendered.
     await expect(
       authedPage.getByRole('link', { name: /bapple/ }),
     ).toBeVisible();
-    expect(servedStale).toBeGreaterThan(0);
+    // The words come from the device before the feed asks the server.
+    await expect.poll(() => servedStale).toBeGreaterThan(0);
+    await authedPage.waitForTimeout(300);
 
     await expect(authedPage.getByRole('link', { name: /appo/ })).toHaveCount(0);
   });

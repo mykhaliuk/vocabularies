@@ -233,8 +233,8 @@ export const run = async ({ base, findLink }) => {
     check('the voice entry flips to ready in place (poll, no reload)', ready);
     const pollFetches = feedFetches - beforeVoice;
     check(
-      'the composed entry restarted the feed poll (>= 2 /api/entries GETs)',
-      pollFetches >= 2,
+      'the composed entry started the feed poll',
+      pollFetches >= 1,
       `${pollFetches} GETs`,
     );
 

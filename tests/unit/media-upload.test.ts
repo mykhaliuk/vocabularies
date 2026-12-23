@@ -158,6 +158,25 @@ globals.ref = ref;
 globals.$fetch = fakeFetch;
 globals.XMLHttpRequest = FakeXhr;
 
+// What each accepted answer tells the store of the device.
+const kept: string[] = [];
+globals.useEntryRemoval = () => ({
+  notifyRemoved: (id: string) => kept.push(`hide ${id}`),
+});
+globals.keepWordChange = async (
+  send: () => Promise<unknown>,
+  keep: (store: unknown, answer: unknown, epoch: string) => unknown,
+) => {
+  const answer = await send();
+  const store = {
+    addWord: ({ id }: { id: string }) => kept.push(`add ${id}`),
+    removeWord: (id: string) => kept.push(`remove ${id}`),
+    noteChange: () => kept.push('note'),
+  };
+  keep(store, answer, 'epoch');
+  return answer;
+};
+
 const audioFile = () =>
   new File(['0123456789'], 'clip.webm', { type: 'audio/webm' });
 
@@ -172,6 +191,7 @@ const composeInput = (overrides: Partial<ComposeInput> = {}): ComposeInput => ({
 
 beforeEach(() => {
   requests.length = 0;
+  kept.length = 0;
   phaseTrail.length = 0;
   failing.clear();
   refusals.clear();
@@ -209,6 +229,7 @@ describe('create path', () => {
     expect(contentTypeSent).toBe('audio/webm');
     expect(bodyOf('/api/media/confirm')).toStrictEqual({ key: SLOT.key });
     expect(upload.phase.value).toBe('done');
+    expect(kept).toEqual([`add ${ENTRY_ID}`, 'note']);
   });
 
   test('walks creating -> uploading -> finalizing -> done', async () => {
@@ -483,6 +504,12 @@ describe('cancelling is a discard', () => {
       'POST /api/entries',
       `PUT ${UPLOAD_URL}`,
       `DELETE ${deleteUrl}`,
+    ]);
+    await tick();
+    expect(kept).toEqual([
+      `add ${ENTRY_ID}`,
+      `remove ${ENTRY_ID}`,
+      `hide ${ENTRY_ID}`,
     ]);
     expect(upload.phase.value).toBe('idle');
   });
