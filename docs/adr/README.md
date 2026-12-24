@@ -95,3 +95,6 @@ Format: `NNNN-short-slug.md`, template in [0000-template.md](0000-template.md).
 - [ADR-0025](0025-moments-on-the-device.md) — the device keeps the files of the 25
   newest moments, at most 50 MB, for as long as it keeps the words; the page plays
   them, not the worker
+- [ADR-0026](0026-new-words-wait-on-the-device.md) — a new word waits in a database of
+  its own until the server has it; the device chooses its id, and only a confirmed
+  sign-out deletes it
