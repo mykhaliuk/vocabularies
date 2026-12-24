@@ -199,6 +199,9 @@ test('kept words do not wait for the server', async ({ app, server }) => {
   await expect(app.getByText('loading this word…')).toHaveCount(0);
 });
 
+const nextFailure = (page: Page) =>
+  page.waitForResponse((answer) => answer.status() === 500);
+
 test('a failing server leaves the kept words on the screen', async ({
   app,
   server,
@@ -209,10 +212,12 @@ test('a failing server leaves the kept words on the screen', async ({
   server.failWith(/^\/api\/entries/, 500);
 
   await navigation(app).getByRole('link', { name: 'Profile' }).click();
+  const feedFailure = nextFailure(app);
   await navigation(app).getByRole('link', { name: 'Feed' }).click();
-  await app.waitForResponse((answer) => answer.status() === 500);
+  await feedFailure;
+  const wordFailure = nextFailure(app);
   await cards(app).first().click();
-  await app.waitForResponse((answer) => answer.status() === 500);
+  await wordFailure;
 
   await expect(app.getByText('at breakfast')).toBeVisible();
   await expect(
