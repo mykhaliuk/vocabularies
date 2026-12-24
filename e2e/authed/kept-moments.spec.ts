@@ -13,6 +13,7 @@ import {
   countPlayers,
   expectKeptMoments,
   expectPlaying,
+  firstPlayed,
   FROM_DEVICE,
   FROM_NETWORK,
   keptMoments,
@@ -386,6 +387,8 @@ test('a kept file that cannot be played gives way to the network', async ({
 
   await playButton(phone).click();
   await expectPlaying(phone, FROM_NETWORK);
+  expect(await firstPlayed(phone)).toMatch(FROM_DEVICE);
+  await expect(phone.locator('.audio__btn--playing')).toBeVisible();
   await expect(phone.locator('.audio__failed')).toHaveCount(0);
 });
 

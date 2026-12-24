@@ -144,6 +144,12 @@ interface Watched {
   players: { url: string; element: HTMLMediaElement }[];
 }
 
+export const firstPlayed = (page: Page) =>
+  page.evaluate(() => {
+    const [first] = (window as unknown as Watched).players;
+    return first?.url ?? null;
+  });
+
 export const lastPlayed = (page: Page) =>
   page.evaluate(() => {
     const last = (window as unknown as Watched).players.at(-1);

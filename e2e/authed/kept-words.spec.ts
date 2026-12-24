@@ -199,8 +199,13 @@ test('kept words do not wait for the server', async ({ app, server }) => {
   await expect(app.getByText('loading this word…')).toHaveCount(0);
 });
 
-const nextFailure = (page: Page) =>
-  page.waitForResponse((answer) => answer.status() === 500);
+const answerWithStatus = (page: Page, status: number, count = 1) => {
+  let seen = 0;
+  return page.waitForResponse((answer) => {
+    if (answer.status() === status) seen += 1;
+    return seen === count;
+  });
+};
 
 test('a failing server leaves the kept words on the screen', async ({
   app,
@@ -212,12 +217,13 @@ test('a failing server leaves the kept words on the screen', async ({
   server.failWith(/^\/api\/entries/, 500);
 
   await navigation(app).getByRole('link', { name: 'Profile' }).click();
-  const feedFailure = nextFailure(app);
+  await expect(app.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  const feedFailure = answerWithStatus(app, 500);
   await navigation(app).getByRole('link', { name: 'Feed' }).click();
   await feedFailure;
-  const wordFailure = nextFailure(app);
+  const failureAfterRetry = answerWithStatus(app, 500, 2);
   await cards(app).first().click();
-  await wordFailure;
+  await failureAfterRetry;
 
   await expect(app.getByText('at breakfast')).toBeVisible();
   await expect(
@@ -716,8 +722,9 @@ test('an answer of a proxy does not remove a kept word', async ({
   await expectKept(app, ['bapple']);
   server.failWith(/^\/api\/entries\//, 403);
 
+  const refusal = answerWithStatus(app, 403);
   await cards(app).first().click();
-  await app.waitForResponse((answer) => answer.status() === 403);
+  await refusal;
 
   await expect(app.getByText('at breakfast')).toBeVisible();
   expect(await wordsOnDevice(app)).toEqual(['bapple']);
