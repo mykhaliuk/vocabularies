@@ -15,7 +15,7 @@ export const landingCopyFr: LandingCopy = {
   },
   nav: {
     homeAria: 'Accueil Vocabu',
-    why: 'pourquoi vocabu',
+    openApp: "ouvrir l'appli",
     langAria: 'Langue',
     themeAria: 'Thème',
     themeLight: 'Thème clair',

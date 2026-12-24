@@ -15,7 +15,7 @@ export const landingCopyUk: LandingCopy = {
   },
   nav: {
     homeAria: 'На головну Vocabu',
-    why: 'чому vocabu',
+    openApp: 'до застосунку',
     langAria: 'Мова',
     themeAria: 'Тема',
     themeLight: 'Світла тема',

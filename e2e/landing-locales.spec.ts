@@ -78,6 +78,54 @@ test.describe('the hero email field keeps room for an address', () => {
   }
 });
 
+test.describe('the header leads into the app', () => {
+  for (const [path, label] of [
+    ['/', 'open app'],
+    ['/fr', "ouvrir l'appli"],
+    ['/uk', 'до застосунку'],
+  ] as const) {
+    test(`the header fits a narrow phone on ${path}`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto(path);
+      await page.evaluate(() => document.fonts.ready);
+      const header = page.getByRole('banner');
+
+      await expect(header.getByRole('link', { name: label })).toBeInViewport({
+        ratio: 1,
+      });
+      await expect(header.locator('.theme-toggle')).toBeInViewport({
+        ratio: 1,
+      });
+
+      const middleOf = (selector: string) =>
+        header.locator(selector).evaluate((el) => {
+          const { top, height } = el.getBoundingClientRect();
+          return Math.round(top + height / 2);
+        });
+      expect(await middleOf('.nav__app')).toBe(await middleOf('.brand'));
+    });
+  }
+
+  test('the button stays on the screen while a phone scrolls', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/');
+    await page.locator('footer').scrollIntoViewIfNeeded();
+    await expect(page.getByRole('link', { name: 'open app' })).toBeInViewport({
+      ratio: 1,
+    });
+  });
+
+  test('a visitor without a session gets the sign-in form', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'open app' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+  });
+});
+
 test.describe('entry locale redirect', () => {
   test.describe('french browser', () => {
     test.use({ locale: 'fr-FR' });

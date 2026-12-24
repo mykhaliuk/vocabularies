@@ -201,8 +201,10 @@ onMounted(() => {
             <b>Vocabu</b>
           </a>
           <div class="nav__spacer"></div>
+          <VButton class="nav__app" href="/feed" variant="secondary" size="sm">
+            {{ copy.nav.openApp }}
+          </VButton>
           <nav class="nav__links">
-            <a class="ghost-link hide-sm" href="#why">{{ copy.nav.why }}</a>
             <div
               class="locale-switch"
               role="group"
@@ -445,7 +447,7 @@ onMounted(() => {
 .landing {
   background: var(--bg);
   color: var(--text);
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .wrap {
@@ -505,23 +507,6 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.ghost-link {
-  font-size: 15px;
-  font-weight: var(--w-semibold);
-  color: var(--text-muted);
-  padding: 10px 14px;
-  border-radius: var(--r-btn);
-  text-decoration: none;
-  transition:
-    color var(--dur-fast),
-    background var(--dur-fast);
-}
-
-.ghost-link:hover {
-  color: var(--text);
-  background: var(--surface-sunk);
 }
 
 .locale-switch {
@@ -827,6 +812,7 @@ onMounted(() => {
 
 /* ---- reasons ---- */
 .reasons {
+  scroll-margin-top: 24px;
   padding: clamp(56px, 8vw, 100px) 0;
 }
 
@@ -1074,8 +1060,24 @@ onMounted(() => {
   .capture__submit {
     width: 100%;
   }
-  .hide-sm {
-    display: none;
+  .nav {
+    --nav-settings-height: 44px;
+
+    top: calc(-1 * var(--nav-settings-height));
+  }
+  .nav__in {
+    flex-wrap: wrap;
+    gap: 0 16px;
+    height: auto;
+  }
+  .nav__links {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: space-between;
+    height: var(--nav-settings-height);
+  }
+  .nav__app {
+    margin-block: 6px;
   }
 }
 </style>

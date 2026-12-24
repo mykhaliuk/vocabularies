@@ -67,3 +67,13 @@ test('signing out without a session still answers ok', async ({ request }) => {
   expect(out.status()).toBe(200);
   expect(await out.json()).toEqual({ ok: true });
 });
+
+test('the landing leads a signed-in person straight to the feed', async ({
+  authedPage,
+}) => {
+  await authedPage.goto('/');
+  const button = authedPage.getByRole('link', { name: 'open app' });
+  await expect(button).toHaveAttribute('href', '/feed');
+  await button.click();
+  await expect(authedPage).toHaveURL(/\/feed$/);
+});

@@ -18,7 +18,7 @@ export interface LandingCopy {
   };
   nav: {
     homeAria: string;
-    why: string;
+    openApp: string;
     langAria: string;
     themeAria: string;
     themeLight: string;
@@ -99,7 +99,7 @@ export const landingCopyEn: LandingCopy = {
   },
   nav: {
     homeAria: 'Vocabu home',
-    why: 'why vocabu',
+    openApp: 'open app',
     langAria: 'Language',
     themeAria: 'Theme',
     themeLight: 'Light theme',
