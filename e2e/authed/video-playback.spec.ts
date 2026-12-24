@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import pg from 'pg';
 import { watchPublicInternet } from '../hermetic';
 import { expect, settleHydration, signIn, test as base } from './fixtures';
+import { blockMomentCopy, grantPremium } from './moments';
 import type { Locator, Page } from '@playwright/test';
 
 // FeedVideoPlayer end to end (VKB-183). Runs only on webkit-media: the
@@ -19,28 +19,11 @@ const BROKEN_VIDEO_URL = '/__vkb183-missing-object.mp4';
 // runner with a parallel transcode — expect's own default is 5s.
 const DECODE_TIMEOUT_MS = 15_000;
 
-// Video upload is a premium right, and every sign-in here is a new free user.
-const grantPremium = async (email: string) => {
-  const client = new pg.Client({
-    connectionString: process.env.DATABASE_URL,
-    connectionTimeoutMillis: 10_000,
-  });
-  await client.connect();
-  try {
-    const { rowCount } = await client.query(
-      `update users set plan = 'premium' where lower(email) = lower($1)`,
-      [email],
-    );
-    expect(rowCount, `no user row for ${email}`).toBe(1);
-  } finally {
-    await client.end();
-  }
-};
-
 const test = base.extend<{ premiumPage: Page }>({
   premiumPage: async ({ page }, use) => {
     const assertHermetic = watchPublicInternet(page.context());
     await grantPremium(await signIn(page));
+    await blockMomentCopy(page);
     await use(page);
     assertHermetic();
   },

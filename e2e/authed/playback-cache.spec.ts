@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, settleDetailHydration, test } from './fixtures';
+import { blockMomentCopy } from './moments';
 
 // The playback cache contract (VKB-118): the detail page hands its own
 // payload to the module-level cache (primePlayback, client-side only), so
@@ -25,6 +26,7 @@ test.use({ serviceWorkers: 'block' });
 test('priming plus the first play add no entry fetches of their own', async ({
   authedPage,
 }) => {
+  await blockMomentCopy(authedPage);
   const created = await authedPage.request.post('/api/entries', {
     data: {
       word: 'bapple',

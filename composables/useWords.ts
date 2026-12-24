@@ -23,6 +23,7 @@ const keptWords = createWordStore({
   onOutdatedDisk: () => {
     if (!isEraseOwed()) oweErase();
   },
+  onFullDisk: () => void giveMomentsUpForWords(),
   onChange: () => {
     wordsVersion.value += 1;
   },
@@ -44,6 +45,10 @@ export const readKeptFeed = async (
 
 export const readKeptWord = async (id: string) =>
   canShowKeptData() ? keptWords.readWord(id) : null;
+
+export const readKeptEpochOnDevice = () => keptWords.readEpoch();
+export const readNewestMoments = (limit: number) =>
+  keptWords.readMoments(limit);
 
 export const readKeptAccount = async (): Promise<KeptAccount | null> =>
   canShowKeptData() ? keptWords.readAccount() : null;
@@ -72,25 +77,19 @@ interface PageAnswer {
   nextCursor: string | null;
 }
 
-// Not `timeout`: ofetch stops counting when the headers arrive.
-const fetchPage = async (cursor: string | null): Promise<FeedResponse> => {
-  const limit = new AbortController();
-  const timer = setTimeout(() => limit.abort(), PAGE_TIMEOUT_MS);
-  try {
-    return await $fetch<FeedResponse>('/api/entries', {
+const fetchPage = (cursor: string | null): Promise<FeedResponse> =>
+  withTimeLimit(PAGE_TIMEOUT_MS, (signal) =>
+    $fetch<FeedResponse>('/api/entries', {
       credentials: 'include',
       query: {
         ...createFreshQuery(),
         limit: PAGE_LIMIT,
         ...(cursor === null ? {} : { cursor }),
       },
-      signal: limit.signal,
+      signal,
       retry: false,
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-};
+    }),
+  );
 
 const readPage = async (
   cursor: string | null,
@@ -217,12 +216,19 @@ export const useWordSync = () => {
   const accountFromServer =
     isHydrating && payload.serverRendered ? renderedAccount.value : null;
 
-  // One function for each shell: the next one mounts before the last one leaves,
-  // and a shared listener would go with the last one.
-  const readWhenOnline = () => void readAllWords();
-  const readWhenVisible = () => {
-    if (document.visibilityState === 'visible') readAllWordsWhenOld();
+  const readWhenOnline = () => {
+    void readAllWords();
+    void copyMoments(true);
   };
+  const readWhenVisible = () => {
+    if (document.visibilityState !== 'visible') return;
+    readAllWordsWhenOld();
+    void copyMoments(true);
+  };
+
+  watch([wordsVersion, wordsReading], () => {
+    if (wordsReading.value !== 'running') void copyMoments();
+  });
 
   onMounted(async () => {
     shells += 1;
@@ -239,6 +245,31 @@ export const useWordSync = () => {
     window.removeEventListener('online', readWhenOnline);
     document.removeEventListener('visibilitychange', readWhenVisible);
   });
+};
+
+const REPLACEMENT_INTERVAL_MS = 4000;
+const REPLACEMENT_MAX_ATTEMPTS = 75;
+
+export const waitForNewMoment = async (
+  entryId: string,
+  newMediaId: string,
+): Promise<boolean> => {
+  const session = readSessionRevision();
+  for (let attempt = 0; attempt < REPLACEMENT_MAX_ATTEMPTS; attempt++) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, REPLACEMENT_INTERVAL_MS);
+    });
+    if (readSessionRevision() !== session) return false;
+    try {
+      const { media } = await withTimeLimit(PAGE_TIMEOUT_MS, (signal) =>
+        fetchWord(entryId, { signal, retry: 0 }),
+      );
+      if (media?.mediaId === newMediaId) return true;
+    } catch (error) {
+      console.error('[words] check for the new moment failed', error);
+    }
+  }
+  return false;
 };
 
 // --- what the person changes ---

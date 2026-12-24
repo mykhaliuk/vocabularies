@@ -17,6 +17,7 @@ import { ChevronUp, Play, Video } from 'lucide-vue-next';
 const props = withDefaults(
   defineProps<{
     entryId: string;
+    mediaId: string;
     durationSec: number | null;
     width: number | null;
     height: number | null;
@@ -26,7 +27,11 @@ const props = withDefaults(
 );
 
 const { t } = useI18n();
-const { resolvePlayback } = useEntryPlayback();
+const source = useMomentSource({
+  entryId: props.entryId,
+  mediaId: props.mediaId,
+  kind: 'video',
+});
 
 // Both variants' numbers live in utils/media-metrics.ts, where a unit test
 // can pin them: a ready player needs MinIO to render, so nothing in CI ever
@@ -39,7 +44,12 @@ const styleVars = computed(() => videoStyleVars(props.variant));
 
 const expanded = ref(false);
 const playing = ref(false);
-const failed = ref(false);
+const failure = ref<MomentFailure | null>(null);
+const failureText = computed(() =>
+  failure.value === 'absent'
+    ? t('app.feed.momentNotHere')
+    : t('app.feed.playbackUnavailable'),
+);
 const sourceUrl = ref<string | undefined>();
 const playedFraction = ref(0);
 const elementDurationSec = ref<number | undefined>();
@@ -50,6 +60,7 @@ const videoRef = ref<HTMLVideoElement | null>(null);
 // exists": without it a second tap during that round-trip starts a second
 // resolve and can expand onto a half-built player.
 let starting = false;
+let isLeft = false;
 // The element a refresh is in flight for, not a bare flag: collapsing and
 // expanding replaces the <video>, and a discarded attempt must not gag the
 // new element's error nor clear a newer attempt's guard. It stops a second
@@ -76,18 +87,6 @@ const durationLabel = computed(() => {
   return `${minutes}:${String(secs).padStart(2, '0')}`;
 });
 
-const resolveUrl = async (
-  forceRefresh: boolean,
-): Promise<string | undefined> => {
-  try {
-    const playback = await resolvePlayback(props.entryId, forceRefresh);
-    return playback?.videoUrl ?? undefined;
-  } catch (error) {
-    console.error('[FeedVideoPlayer] failed to resolve playback', error);
-    return undefined;
-  }
-};
-
 const onLoadedMetadata = () => {
   const element = videoRef.value;
   if (element && Number.isFinite(element.duration)) {
@@ -108,19 +107,16 @@ const onEnded = () => {
   playedFraction.value = 0;
 };
 
-// Collapsing is not cosmetic. `failed` is rendered in the collapsed row only,
-// so an expanded player that gave up would sit blank and silent; and an
-// element that has errored never reloads on its own, so the next tap has to
-// rebuild it through expand() to be a real second attempt.
-const giveUp = () => {
+const giveUp = (reason: MomentFailure) => {
   // Paused before the element is unmounted: `error` does not require the
   // element to be paused, and a detached one can go on producing sound.
   videoRef.value?.pause();
   playing.value = false;
   playedFraction.value = 0;
-  failed.value = true;
+  failure.value = reason;
   expanded.value = false;
   sourceUrl.value = undefined;
+  source.release();
 };
 
 // An expired signed URL surfaces as an 'error' event on the element. Refresh
@@ -135,34 +131,31 @@ const onError = async () => {
     return;
   }
   if (!refreshes.spend()) {
-    giveUp();
+    giveUp(source.explainFailure());
     return;
   }
   retryingFor = element;
   try {
-    const url = await resolveUrl(true);
+    const next = await source.openAgain();
     // Same capture as the audio player: collapsing and expanding again during
     // the round-trip replaces the element, and this attempt no longer owns it.
     if (videoRef.value !== element) return;
-    if (!url) {
-      giveUp();
+    if ('failure' in next) {
+      giveUp(next.failure);
       return;
     }
-    // Only the binding, never element.src as well: the reactive write queues
-    // Vue's patch, which re-assigns src with no equality check, and setting a
-    // media element's src re-runs the load algorithm and rejects the play()
-    // we are awaiting. Two sources of truth for one attribute turned every
-    // successful refresh into a failure. `expand` has always awaited the
-    // flush; this now does the same.
-    sourceUrl.value = url;
+    sourceUrl.value = next.use();
     await nextTick();
     if (videoRef.value !== element) return;
     await element.play();
     playing.value = true;
-    failed.value = false;
+    failure.value = null;
   } catch (error) {
     console.error('[FeedVideoPlayer] retry playback failed', error);
-    if (videoRef.value === element) giveUp();
+    if (videoRef.value !== element) return;
+    playing.value = false;
+    if (isTapNeeded(error)) return;
+    giveUp(source.explainFailure());
   } finally {
     if (retryingFor === element) retryingFor = null;
   }
@@ -177,21 +170,22 @@ const expand = async () => {
     // strand `starting` and leave every later tap returning at the guard.
     refreshes.restore();
     if (!sourceUrl.value) {
-      // Coming back from a failure, the cached URL is the one that just did
-      // not work — ask for a fresh signature instead.
-      const url = await resolveUrl(failed.value);
-      if (!url) {
-        failed.value = true;
+      const next = await source.open(failure.value !== null);
+      if (isLeft) return;
+      if ('failure' in next) {
+        failure.value = next.failure;
         return;
       }
-      sourceUrl.value = url;
+      sourceUrl.value = next.use();
     }
     expanded.value = true;
-    failed.value = false;
+    failure.value = null;
     await nextTick();
     const element = videoRef.value;
     if (!element) return;
-    await element.play();
+    const started = element.play();
+    source.watchSilence(element, onError);
+    await started;
     playing.value = true;
   } catch (error) {
     console.error('[FeedVideoPlayer] could not start playback', error);
@@ -209,7 +203,7 @@ const toggle = async () => {
     // would advertise a recovery that cannot happen (D3). Admit the failure
     // instead — collapsing is what lets the next tap expand onto a new one.
     if (element.error) {
-      giveUp();
+      giveUp('broken');
       return;
     }
     try {
@@ -217,7 +211,9 @@ const toggle = async () => {
       // other, and the allowance restored here is spendable: the failure it
       // pays for has not happened yet (D2).
       refreshes.restore();
-      await element.play();
+      const started = element.play();
+      source.watchSilence(element, onError);
+      await started;
       playing.value = true;
     } catch (error) {
       console.error('[FeedVideoPlayer] play failed', error);
@@ -241,6 +237,7 @@ const collapse = () => {
 // the subtree, so by the time `unmounted` runs there is nothing left to pause
 // and a detached element keeps playing after the feed is left.
 onBeforeUnmount(() => {
+  isLeft = true;
   videoRef.value?.pause();
 });
 </script>
@@ -261,9 +258,7 @@ onBeforeUnmount(() => {
       <span class="video__strip">
         <Video :size="stripGlyphSize" aria-hidden="true" />
       </span>
-      <span class="video__dur">{{
-        failed ? t('app.feed.playbackUnavailable') : durationLabel
-      }}</span>
+      <span class="video__dur">{{ durationLabel }}</span>
     </button>
 
     <!-- expanded: framed inline player, contained so faces are never cropped -->
@@ -308,6 +303,10 @@ onBeforeUnmount(() => {
         <i :style="{ width: `${playedFraction * 100}%` }" />
       </span>
     </div>
+
+    <p v-if="!expanded && failure" class="video__failed" role="status">
+      {{ failureText }}
+    </p>
   </div>
 </template>
 
@@ -381,6 +380,14 @@ onBeforeUnmount(() => {
   font-weight: var(--w-medium);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+}
+
+.video__failed {
+  margin: 8px 0 0;
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--ink-3);
 }
 
 .video__frame {

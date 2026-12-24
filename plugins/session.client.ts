@@ -50,9 +50,14 @@ const watchRequests = () => {
   window.fetch = sendWatched as typeof window.fetch;
 };
 
+const finishErase = async () => {
+  if (isEraseOwed()) await eraseKeptWords(oweErase());
+  await sweepMoments();
+};
+
 export default defineNuxtPlugin(async (nuxtApp) => {
   if (takeNewSessionCookie()) await startSessionOnDevice();
-  else if (isEraseOwed()) void eraseKeptWords(oweErase());
+  else void finishErase();
 
   // Before the delivery starts: the server can accept the sign-out while the
   // page still loads, and the page is private all the same.

@@ -308,7 +308,7 @@ export const useMediaUpload = () => {
   const submit = async (
     input: ComposeInput,
     target: ComposeTarget,
-  ): Promise<{ entryId: string } | null> => {
+  ): Promise<{ entryId: string; mediaId?: string } | null> => {
     const run = ++runId;
     errorMessage.value = undefined;
     errorCode.value = undefined;
@@ -426,7 +426,7 @@ export const useMediaUpload = () => {
     if (isCancelled(run)) return discardRun(run, entryId, isOwnEntry);
 
     phase.value = 'done';
-    return { entryId };
+    return { entryId, mediaId: slot.mediaId };
   };
 
   return {

@@ -62,40 +62,34 @@ people the number decides; the bytes protect against many videos, whose size has
 - A file has room when it fits next to the **newer** files. Older files that then no longer
   fit are removed before the write. So a new moment never yields to an old one.
 - The first moment that does not fit ends the list: "the newest" has no holes.
-- A file that no kept word shows is removed only when the kept words are complete. Until
-  then it counts in the total, and it is the first to go when space is needed.
+- A file that no kept word shows is removed only when the kept words are complete.
 
 ### The download
 
-1. A run starts after a read of the words ends, after a change of the kept words, and when
-   the person comes back to the app, but only when the session is `in` and `isOnDisk` is true.
-   The feed polls every 4 seconds while a moment is processed, and each poll counts as a
-   change. So a run first makes its choice from the kept words, the names of the kept files
-   and what this page learned about failed files. It ends without a request when there is
-   nothing to download **and** nothing to remove.
-2. One run per browser: a queued `navigator.locks.request`, and one "run again" flag per
-   tab. The run reads the words after it has the lock. Without that API it runs anyway; two
-   tabs then do double work and nothing worse.
-3. For each missing file, in order: `GET /api/media/status?mediaId=`, then a full CORS
-   `fetch` of the URL with `cache: 'no-store'`. The players fetch without CORS, so an HTTP
-   entry of theirs may not be usable for it.
+1. A run starts when a read of the words ends, when the kept words change, when the network
+   returns and when the person comes back to the app, but only when the session is `in` and
+   `isOnDisk` is true. The feed polls every 4 seconds while a moment is processed, and each
+   poll counts as a change. So a run first makes its choice, and it ends without a request
+   when there is nothing to download **and** nothing to remove.
+2. After each file the run reads the words again: a word can go away while a file is on its
+   way.
+3. For each missing file: `GET /api/media/status?mediaId=`, then a full CORS `fetch` of the
+   URL with `cache: 'no-store'`. The players fetch without CORS, so an HTTP entry of theirs
+   may not be usable for it.
 4. `Content-Length` decides about the limit before the body is read. The page remembers this
-   size, so a file that does not fit ends the list next time without a request. A file stops
-   after 30 seconds **without new bytes**; a limit for the whole file would restart a large
-   video from zero for ever on a slow network. The body is complete before the `put`.
-5. What a failure means:
-
-| Failure                                                          | Action                                               |
-| ---------------------------------------------------------------- | ---------------------------------------------------- |
-| The status call: no answer, 401, 5xx. The bucket: 5xx            | end the run                                          |
-| The status call or the bucket: another 4xx, or a moment that is not ready | not again until the app starts                |
-| The bucket: no answer, a broken body, 30 seconds without bytes   | the next file; not again in a run that only a change of the words started |
-
-A start, a return to the app and a returned network ignore the mark of the last row. So a
-file that a lost network cut arrives later, and a poll does not ask for it every 4 seconds.
+   size, so a file that does not fit ends the list next time without a request. The bucket
+   sends this header (checked on the dev bucket on 2026-12-24).
+5. One file has 2 minutes. A large video on a network below about 35 KB/s does not get onto
+   the device. A limit for the time without new bytes would solve that, but it needs its own
+   reader of the stream, and it was removed as not worth its code.
+6. A status call without an HTTP answer ends the run. Any other failure puts the moment into
+   one set and the run goes on. The set is emptied when the person comes back to the app or
+   the network returns, so a poll does not ask for a broken file again.
 
 `/api/media/status` and not `/api/entries/:id`: the entry can already hold another moment,
 whose bytes would be stored under the old id. The players keep their own route.
+
+Two tabs can download the same file twice. An installed app has one.
 
 ### The end of a session
 
@@ -114,45 +108,34 @@ One function sweeps. It lists the caches first, then reads the epoch, then delet
 listed ones that are not of that epoch; without a session or with an owed erase it deletes
 all that it listed. In this order it cannot delete the cache of a session that starts
 meanwhile. It runs in `purgePrivateData` after the words are erased, and at each start from
-`session.client.ts`, without a wait. `purgePrivateData` waits for it 2 seconds at most, so it
-cannot hold a sign-out or a new sign-in; the next start finishes the work.
+`session.client.ts`, without a wait.
 
 ### Space
 
-One number in `localStorage`, `vocabu-moments-limit`, lowers the limit in bytes on this
-device. Without it, 50 MB apply.
-
 - A `put` that fails with `QuotaExceededError`: the oldest kept files go until 5 MB are
-  freed, or the size of the new file if that is more. The number becomes what is left. The
-  next word then has room.
-- The word store leaves the disk because of the quota: all moments go, and the number becomes
-  0. While the session is `in` and no erase is owed, this is the only removal without an epoch
-  from the disk.
+  freed, or the size of the new file if that is more. The page then takes what is left as its
+  limit. The next word has room.
+- The word store leaves the disk because of the quota: all moments go. While the session is
+  `in` and no erase is owed, this is the only removal without an epoch from the disk.
 
-The number is written only when the table of checks says "keep", and with its time: after 7
-days it no longer counts, because a phone that was full once must not stop the feature for
-ever. `purgePrivateData` removes it, and the sweep does not: the sweep also runs for an erase
-inside a session.
-
-Without the number, each start would download again what the last one removed.
-`navigator.storage.estimate()` does not help: it tells the quota of the site, not the free
-space of the phone.
+The lowered limit lives in the page. A start tries the full limit again, so a phone that stays
+full can download and remove some files at each start. A limit that was stored for 7 days
+avoided that, but it could leave such a phone without any moment for a week.
 
 ### The players
 
-First, as its own commit, two repairs of shipped code:
+Two repairs of shipped code come with this change:
 
 - `MediaBlock` keys both players by `mediaId`, and the memory cache of URLs is keyed by the
   `media.mediaId` **of the answer**, which can already be the new moment. `forgetPlayback`
   then has no purpose. Today it is keyed by the word, and the word screen puts the old URL back
   right after a replacement.
-- After a save with a new **file**, one poll outside the screens asks for that word with
-  `fetchWord`, with the present interval and bound. It ends at another `mediaId`, a 404 or the
-  end of the session. `fetchWord` stores the word and raises `wordsVersion`, so the feed and
-  the download follow, also when the person left the word screen or the word is old. The word
-  screen takes the new moment from there. Today the screens poll only while the shown moment is
-  `processing`, and the old one stays `ready`. A failed or abandoned replacement ends the poll
-  at its bound, and the old recording stays, as it should.
+- After a save with a new **file**, one poll asks for that word with `fetchWord`, with the
+  present interval and bound. When the `mediaId` is another one, it announces the word as
+  saved, and the word screen reads it again. `fetchWord` stores the word and raises
+  `wordsVersion`, so the feed and the download follow, also when the person left the word
+  screen or the word is old. Today the screens poll only while the shown moment is
+  `processing`, and the old one stays `ready`.
 
 Then a shared composable answers with the next source of an attempt, so the rule cannot
 differ between audio and video:
@@ -171,19 +154,19 @@ device gets 500 ms, so that the tap still counts as a gesture for `play()`. "Not
 answer in time" are different: when the URL request then gets no answer either, the player waits
 for the lookup before it says anything.
 
-A device source that has no `loadedmetadata` after 3 seconds counts as failed. A phone that
+A device source that should play and has no `loadedmetadata` after 3 seconds counts as failed. A phone that
 neither plays an object URL nor reports an error then still gets to the network.
 
-A kept file is replaced only after the network copy with the **same** `mediaId` played, and
-once per id until the app starts again. Without a network, a failure can be a passing fault,
-and the file is all that the person has. If an iPhone refuses object URLs, this rule makes the
-moment play from the network as today, without a loop of downloads.
+A kept file that does not play stays on the device. The moment then plays from the network,
+and the next session gets a new copy. Its size was checked before the write, so a bad file
+needs a fault inside the browser.
 
 `play()` rejects before the retry ends, and the audio player then shows the failure for a
 moment. It must not admit a failure while a retry of that element runs.
 
-An object URL is revoked after the next source is in the page, when the player gives up, and
-when it is unmounted. Not when the video collapses, because it opens again with the same one.
+An object URL is revoked when the player takes the next source, gives up, or is unmounted.
+Not when the video collapses, because it opens again with the same one. A player takes a
+source itself, so an answer that comes after it moved on changes nothing.
 
 "No connection" is shown when no file is kept and the reason is `no-answer`, or when the
 network source failed while `navigator.onLine` is false. Any other failure keeps today's
@@ -204,8 +187,8 @@ HTML. It forwards with the original `Host` that the signature covers, and adds t
 - [A real iPhone does not play an object URL in the installed app] → the owner checks it after
   the release. An earlier check on the dev stage was considered: with a network the moment
   still plays, so the release cannot make things worse than one failed first try.
-- [A phone that was full keeps fewer moments for up to 7 days] → accepted; the player says that
-  the moment is not on the phone.
+- [A phone that stays full downloads and removes some files at each start] → accepted while
+  the total is small.
 - [Downloads use mobile data] → about 0.25 MB for an audio clip and 2 to 4 MB for a video. The
   first start after the release downloads what exists, today less than 10 MB.
 - [The epoch also changes without a sign-out: a store that stalled and then missed a change

@@ -165,7 +165,7 @@ const retry = () => refresh();
 const { primePlayback } = useEntryPlayback();
 watchEffect(() => {
   const loaded = shown.value;
-  if (loaded) primePlayback(loaded.entry.id, loaded.playback);
+  if (loaded) primePlayback(loaded);
 });
 
 // ~5 minutes of checks: the media worker's own ceiling.

@@ -16,13 +16,12 @@ import { SERVER_LOG_PATH } from './e2e/authed/server-log';
 // In CI they are separate jobs on separate runners.
 const PORT = 3100;
 
-// Linux Chromium builds cannot decode H.264, the only video derivative.
-const VIDEO_SPEC = /video-playback\.spec\.ts/;
-// It sets its own phone viewport, and each test installs the whole precache.
-const OFFLINE_SPEC = /offline-launch\.spec\.ts/;
+const VIDEO_SPEC = /(?:video-playback|kept-video)\.spec\.ts/;
+const OFFLINE_SPEC =
+  /(?:offline-launch|kept-moments|replaced-moment)\.spec\.ts/;
 // Media behaviour is engine-dependent (VKB-182); the rest of the suite is not.
 const WEBKIT_SPECS =
-  /(media-ready|playback-cache|playback-retry|video-playback)\.spec\.ts/;
+  /(media-ready|playback-cache|playback-retry|video-playback|kept-video)\.spec\.ts/;
 const baseURL = `http://localhost:${PORT}`;
 
 // Presigning (server/utils/storage.ts) is a local HMAC signature over these

@@ -45,7 +45,9 @@ const isVideo = computed(() => props.media?.kind === 'video');
     <!-- ready audio: the real waveform player -->
     <FeedAudioPlayer
       v-else-if="media.status === 'ready' && !isVideo"
+      :key="media.mediaId"
       :entry-id="entryId"
+      :media-id="media.mediaId"
       :peaks="media.peaks"
       :duration-sec="media.durationSec"
       :variant="variant"
@@ -54,7 +56,9 @@ const isVideo = computed(() => props.media?.kind === 'video');
     <!-- ready video: collapsed row that expands into an inline frame -->
     <FeedVideoPlayer
       v-else-if="media.status === 'ready'"
+      :key="media.mediaId"
       :entry-id="entryId"
+      :media-id="media.mediaId"
       :duration-sec="media.durationSec"
       :width="media.width"
       :height="media.height"

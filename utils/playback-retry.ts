@@ -22,3 +22,6 @@ export const createRefreshAllowance = (): RefreshAllowance => {
     },
   };
 };
+
+export const isTapNeeded = (error: unknown) =>
+  (error as { name?: string } | null)?.name === 'NotAllowedError';

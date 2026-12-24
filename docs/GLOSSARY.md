@@ -19,6 +19,8 @@ crystallizes during planning, add it here in the same PR.
   thrown away at any moment: the server holds the words themselves.
 - **full read** — one unbroken read of all the words from the server, newest to
   oldest. After it the kept words are complete.
+- **kept moments** — the recordings of the newest words on the person's device, as
+  files that play without a network. They live as long as the kept words.
 - **collection** — a named group of words curated by a user.
 - **magic link** — the emailed one-time sign-in link; the only way in, there
   are no passwords.

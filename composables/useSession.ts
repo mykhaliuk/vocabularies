@@ -21,10 +21,15 @@ const deleteSavedAnswers = async () => {
   if (typeof caches !== 'undefined') await caches.delete(PWA_API_CACHE);
 };
 
+const eraseWordsThenMoments = async (eraseNote: string) => {
+  await eraseKeptWords(eraseNote);
+  await sweepMoments();
+};
+
 // `eraseNote` comes from oweErase(), which must run before the session changes.
 export const purgePrivateData = async (eraseNote: string) => {
   const results = await Promise.allSettled([
-    eraseKeptWords(eraseNote),
+    eraseWordsThenMoments(eraseNote),
     deleteSavedAnswers(),
     forgetKeptPhoto(),
   ]);

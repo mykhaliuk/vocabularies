@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-23
-- Refs: VKB-127, VKB-133, `openspec/changes/keep-moments-on-device/`; follows ADR-0024.
+- Refs: VKB-127, VKB-133, `openspec/specs/moments-on-device/spec.md`; follows ADR-0024.
   ADR-0009 stays as it is
 
 ## Context
@@ -22,8 +22,7 @@ their addresses are signed and expire.
   are stored under the epoch of the word store, so a file whose removal failed cannot play
   in a later session.
 - The app does **not encrypt** them, for the reason given in ADR-0024.
-- When space is short, the recordings go first and the words stay. The app then keeps fewer
-  of them on this device for up to 7 days.
+- When space is short, the recordings go first and the words stay.
 
 ## Consequences
 

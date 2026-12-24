@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, settleHydration, test } from './fixtures';
+import { blockMomentCopy } from './moments';
 
 // The retry bound (VKB-182): a playback URL that fails for a reason a fresh
 // signature cannot fix must cost a FINITE number of requests. `retrying` was
@@ -61,6 +62,7 @@ test.use({ serviceWorkers: 'block' });
 test('a playback URL that never loads stops after one refresh', async ({
   authedPage,
 }) => {
+  await blockMomentCopy(authedPage);
   const created = await authedPage.request.post('/api/entries', {
     data: {
       word: 'bapple',

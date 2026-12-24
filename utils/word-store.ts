@@ -35,8 +35,6 @@ export interface KeptPage {
   isComplete: boolean;
 }
 
-// 'stale': a change came in between, so ask the server again.
-// 'erased': the data belongs to a session that is over.
 export type WriteOutcome = 'kept' | 'stale' | 'erased';
 
 export interface PageWrite {
@@ -98,6 +96,9 @@ const atMost = <T>(operation: Promise<T>, limitMs: number): Promise<T> => {
   });
   return Promise.race([operation, limit]).finally(() => clearTimeout(timer));
 };
+
+export const isQuotaError = (error: unknown) =>
+  (error as { name?: string } | null)?.name === 'QuotaExceededError';
 
 export const isOlderThan = (word: WordKey, other: WordKey) =>
   word.createdAt < other.createdAt ||
@@ -212,12 +213,13 @@ const createDisk = () => {
       await done;
       return result;
     } catch (error) {
+      const reason = transaction.error ?? error;
       try {
         transaction.abort();
       } catch {
         // It is over already.
       }
-      throw error;
+      throw reason;
     }
   };
 
@@ -313,6 +315,7 @@ export interface WordStoreOptions {
   isEraseOwed: () => boolean;
   // The memory now knows something that the disk will never learn.
   onOutdatedDisk: () => void;
+  onFullDisk: () => void;
   onChange: () => void;
   limitMs?: number;
 }
@@ -320,6 +323,7 @@ export interface WordStoreOptions {
 export const createWordStore = ({
   isEraseOwed,
   onOutdatedDisk,
+  onFullDisk,
   onChange,
   limitMs = LIMIT_MS,
 }: WordStoreOptions) => {
@@ -348,21 +352,30 @@ export const createWordStore = ({
       console.error('[word-store] the device gives no storage', reason);
       isDiskUsable = false;
       leaving = takeContent(reason);
+      if (isQuotaError(reason)) onFullDisk();
     }
     return leaving;
   };
 
-  const runTransaction = async <T>(mode: Mode, work: Work<T>): Promise<T> => {
+  const runAndLocate = async <T>(
+    mode: Mode,
+    work: Work<T>,
+  ): Promise<{ result: T; isOnDisk: boolean }> => {
     if (isDiskUsable && !isEraseOwed()) {
       try {
-        return await atMost(disk.runTransaction(mode, work), limitMs);
+        const result = await atMost(disk.runTransaction(mode, work), limitMs);
+        return { result, isOnDisk: true };
       } catch (error) {
         await leaveDisk(error);
       }
     }
     await leaving;
-    return memory.runTransaction(mode, work);
+    const result = await memory.runTransaction(mode, work);
+    return { result, isOnDisk: false };
   };
+
+  const runTransaction = async <T>(mode: Mode, work: Work<T>): Promise<T> =>
+    (await runAndLocate(mode, work)).result;
 
   // Written at the first read, because the epoch must exist before a request.
   const readCopy = (): Promise<Copy> =>
@@ -418,6 +431,34 @@ export const createWordStore = ({
       const copy = await transaction.readCopy();
       return { words, hasMore, isComplete: copy?.isComplete === true };
     });
+
+  const readEpoch = async () => {
+    const { result, isOnDisk } = await runAndLocate(
+      'readonly',
+      async (transaction) => (await transaction.readCopy())?.epoch ?? null,
+    );
+    return { epoch: result, isOnDisk };
+  };
+
+  const readMoments = async (limit: number) => {
+    const { result, isOnDisk } = await runAndLocate(
+      'readonly',
+      async (transaction) => {
+        const newestFirst: string[] = [];
+        await transaction.walk(({ media }) => {
+          if (media?.status === 'ready') newestFirst.push(media.mediaId);
+          return newestFirst.length < limit;
+        });
+        const copy = await transaction.readCopy();
+        return {
+          epoch: copy?.epoch ?? null,
+          isComplete: copy?.isComplete === true,
+          newestFirst,
+        };
+      },
+    );
+    return { ...result, isOnDisk };
+  };
 
   const readWord = (id: string): Promise<FeedEntryView | null> =>
     runTransaction(
@@ -532,6 +573,8 @@ export const createWordStore = ({
 
   return {
     readCopy,
+    readEpoch,
+    readMoments,
     readFeed,
     readWord,
     writePage,

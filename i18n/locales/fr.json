@@ -83,6 +83,7 @@
       "end": "c'est tous les mots pour l'instant.",
       "loadMore": "voir plus",
       "loadMoreRetry": "ça n'a pas chargé — réessayer",
+      "momentNotHere": "celui-ci n'est pas sur votre téléphone. il faut une connexion.",
       "playbackUnavailable": "impossible de lire celui-ci pour l'instant.",
       "failed": "impossible de traiter celui-ci",
       "loadError": "impossible de charger vos mots pour l'instant.",

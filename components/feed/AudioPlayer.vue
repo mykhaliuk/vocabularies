@@ -7,6 +7,7 @@ import { Pause, Play } from 'lucide-vue-next';
 const props = withDefaults(
   defineProps<{
     entryId: string;
+    mediaId: string;
     peaks: number[] | null;
     durationSec: number | null;
     variant?: 'inline' | 'big';
@@ -15,7 +16,11 @@ const props = withDefaults(
 );
 
 const { t } = useI18n();
-const { resolvePlayback } = useEntryPlayback();
+const source = useMomentSource({
+  entryId: props.entryId,
+  mediaId: props.mediaId,
+  kind: 'audio',
+});
 
 // Both variants' numbers live in utils/media-metrics.ts, where a unit test
 // pins the table and e2e/authed/media-ready.spec.ts pins that this component
@@ -53,6 +58,7 @@ let audioEl: HTMLAudioElement | null = null;
 // without it a second tap during that round-trip builds a second element and
 // orphans the first (which keeps playing, unreachable, past unmount).
 let starting = false;
+let isLeft = false;
 // The element a refresh is in flight for, not a bare flag: an attempt that
 // has been discarded must not gag the error of the element that replaced it,
 // and must not clear a newer attempt's guard when it finally returns.
@@ -62,7 +68,12 @@ const refreshes = createRefreshAllowance();
 const playing = ref(false);
 const playedFraction = ref(0);
 const elementDurationSec = ref<number | undefined>();
-const failed = ref(false);
+const failure = ref<MomentFailure | null>(null);
+const failureText = computed(() =>
+  failure.value === 'absent'
+    ? t('app.feed.momentNotHere')
+    : t('app.feed.playbackUnavailable'),
+);
 
 const clipInset = computed(
   () => `inset(0 ${(1 - playedFraction.value) * 100}% 0 0)`,
@@ -97,28 +108,11 @@ const onEnded = () => {
   playedFraction.value = 0;
 };
 
-// Every give-up goes through here, so none of them can leave the waveform
-// tinted at the position the clip died on — or the clip still audible: an
-// `error` does not pause the element, so a connection lost mid-stream keeps
-// playing out of the buffer under a "playback unavailable" row whose button
-// no longer routes to pause.
-const admitFailure = () => {
+const admitFailure = (reason: MomentFailure) => {
   audioEl?.pause();
   playing.value = false;
   playedFraction.value = 0;
-  failed.value = true;
-};
-
-const resolveUrl = async (
-  forceRefresh: boolean,
-): Promise<string | undefined> => {
-  try {
-    const playback = await resolvePlayback(props.entryId, forceRefresh);
-    return playback?.audioUrl ?? undefined;
-  } catch (error) {
-    console.error('[FeedAudioPlayer] failed to resolve playback', error);
-    return undefined;
-  }
+  failure.value = reason;
 };
 
 // Signed playback URLs expire (~1h), which surfaces as an 'error' event on the
@@ -138,24 +132,27 @@ const onError = async () => {
     return;
   }
   if (!refreshes.spend()) {
-    admitFailure();
+    admitFailure(source.explainFailure());
     return;
   }
   retryingFor = element;
   try {
-    const url = await resolveUrl(true);
+    const next = await source.openAgain();
     if (audioEl !== element) return;
-    if (!url) {
-      admitFailure();
+    if ('failure' in next) {
+      admitFailure(next.failure);
       return;
     }
-    element.src = url;
+    element.src = next.use();
     await element.play();
     playing.value = true;
-    failed.value = false;
+    failure.value = null;
   } catch (error) {
     console.error('[FeedAudioPlayer] retry playback failed', error);
-    if (audioEl === element) admitFailure();
+    if (audioEl !== element) return;
+    playing.value = false;
+    if (isTapNeeded(error)) return;
+    admitFailure(source.explainFailure());
   } finally {
     if (retryingFor === element) retryingFor = null;
   }
@@ -175,45 +172,40 @@ const discardElement = () => {
   audioEl.load();
   audioEl = null;
   playedFraction.value = 0;
+  source.release();
 };
 
 const startPlayback = async () => {
   if (starting) return;
   starting = true;
   try {
-    // An element that has already errored never reloads on its own: play() on
-    // it rejects without re-running resource selection and without firing
-    // another 'error', so reusing it would make the player dead for the rest
-    // of the session. Discard it and rebuild from a freshly signed URL, which
-    // is what makes a tap a real second attempt. `failed` rather than the
-    // element's own error, because a failure can also leave no element at all
-    // — and then the cached URL is the one already known not to work.
-    // Both, because they disagree: a second error arriving while a refresh is
-    // in flight leaves the element errored without ever setting `failed`, and
-    // reading only `failed` would then rebuild from the cached URL that just
-    // died.
-    const recovering = failed.value || Boolean(audioEl?.error);
-    if (audioEl?.error) discardElement();
+    const recovering = failure.value !== null || Boolean(audioEl?.error);
+    if (recovering) discardElement();
     refreshes.restore();
     if (!audioEl) {
-      const url = await resolveUrl(recovering);
-      if (!url) {
-        admitFailure();
+      const next = await source.open(recovering);
+      if (isLeft) return;
+      if ('failure' in next) {
+        admitFailure(next.failure);
         return;
       }
-      const element = new Audio(url);
+      const element = new Audio(next.use());
       element.addEventListener('loadedmetadata', onLoadedMetadata);
       element.addEventListener('timeupdate', onTimeUpdate);
       element.addEventListener('ended', onEnded);
       element.addEventListener('error', onError);
       audioEl = element;
+      failure.value = null;
     }
-    await audioEl.play();
+    const started = audioEl.play();
+    source.watchSilence(audioEl, onError);
+    await started;
     playing.value = true;
-    failed.value = false;
   } catch (error) {
     console.error('[FeedAudioPlayer] playback failed', error);
-    admitFailure();
+    if (audioEl?.error || retryingFor === audioEl) return;
+    if (isTapNeeded(error)) return;
+    admitFailure('broken');
   } finally {
     starting = false;
   }
@@ -228,7 +220,10 @@ const toggle = async () => {
   await startPlayback();
 };
 
-onBeforeUnmount(discardElement);
+onBeforeUnmount(() => {
+  isLeft = true;
+  discardElement();
+});
 </script>
 
 <template>
@@ -276,8 +271,8 @@ onBeforeUnmount(discardElement);
       <span class="audio__time">{{ durationLabel }}</span>
     </button>
 
-    <p v-if="failed" class="audio__failed" role="status">
-      {{ t('app.feed.playbackUnavailable') }}
+    <p v-if="failure" class="audio__failed" role="status">
+      {{ failureText }}
     </p>
   </div>
 </template>

@@ -1,7 +1,7 @@
 import { expect, settleHydration, test, wordsInMemory } from './fixtures';
 import type { Page } from '@playwright/test';
 
-const PRIVATE_CACHES = ['vocabu-api', 'vocabu-avatars'];
+const PRIVATE_CACHES = ['vocabu-api', 'vocabu-avatars', 'vocabu-moments-old'];
 
 const seedPrivateCaches = (page: Page) =>
   page.evaluate(async (names) => {

@@ -73,7 +73,7 @@ const keptMedia = computed(() =>
 const isCommitting = ref(false);
 const saveError = ref<string | undefined>();
 
-const hasSavedMedia = ref(false);
+const savedMediaId = ref<string | undefined>();
 const hasWrittenFields = ref(false);
 const hasDroppedMedia = ref(false);
 
@@ -82,7 +82,7 @@ const hasDroppedMedia = ref(false);
 // once processing finishes, whatever this sheet does next.
 const isPartlySaved = computed(
   () =>
-    hasSavedMedia.value ||
+    savedMediaId.value !== undefined ||
     phase.value === 'finalizing' ||
     hasWrittenFields.value ||
     hasDroppedMedia.value,
@@ -92,7 +92,7 @@ const isPartlySaved = computed(
 // The slot goes with it: it is signed against the previous file's length, so
 // reusing it would have the next PUT refused.
 watch(file, () => {
-  hasSavedMedia.value = false;
+  savedMediaId.value = undefined;
   swap();
 });
 
@@ -173,7 +173,7 @@ const fillForm = () => {
   isKeptMediaDropped.value = false;
   isCommitting.value = false;
   saveError.value = undefined;
-  hasSavedMedia.value = false;
+  savedMediaId.value = undefined;
   hasWrittenFields.value = false;
   hasDroppedMedia.value = false;
   speakerChips.value?.resetPanel();
@@ -334,7 +334,7 @@ const dropMedia = (entryId: string) =>
 
 // First and alone, and the row writes last — ADR-0016.
 const saveMedia = async (entryId: string) => {
-  if (file.value === null || hasSavedMedia.value) return true;
+  if (file.value === null || savedMediaId.value) return true;
   const result = await submit(
     {
       word: word.value,
@@ -346,7 +346,7 @@ const saveMedia = async (entryId: string) => {
     { entryId },
   );
   if (result === null) return false;
-  hasSavedMedia.value = true;
+  savedMediaId.value = result.mediaId;
   return true;
 };
 
@@ -373,6 +373,10 @@ const commitChanges = async (entryId: string) => {
   }
 };
 
+const announceNewMoment = async (entryId: string, newMediaId: string) => {
+  if (await waitForNewMoment(entryId, newMediaId)) notifySaved(entryId);
+};
+
 const onSave = async () => {
   const entry = editedEntry.value;
   if (entry === null || !canPost.value) return;
@@ -385,7 +389,9 @@ const onSave = async () => {
   // save still leaves the detail screen behind this sheet showing a word the
   // row no longer has, and re-opening the editor would prefill from it.
   if (isPartlySaved.value) {
-    forgetPlayback(entry.id);
+    if (savedMediaId.value) {
+      void announceNewMoment(entry.id, savedMediaId.value);
+    }
     notifySaved(entry.id);
   }
   if (isSaved) close();

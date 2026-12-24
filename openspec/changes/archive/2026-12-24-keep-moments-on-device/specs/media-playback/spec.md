@@ -2,9 +2,9 @@
 
 ### Requirement: A playback attempt refreshes its URL at most once
 
-A moment on the device SHALL play from there. Another moment plays from a signed URL,
-which can expire. After the first failure of an attempt the client SHALL make one further
-try, with a fresh URL. A second failure within the same attempt SHALL NOT cause another try: the
+A moment on the device SHALL play from there, and another one from a signed URL, which
+can expire. After the first failure of an attempt the client SHALL make one further try,
+with a fresh URL. A second failure in the same attempt SHALL NOT cause another try: the
 client MUST stop and report the media as unavailable.
 
 #### Scenario: A stale signature recovers on the one refresh
@@ -50,10 +50,8 @@ When the person asks for playback after the media was reported unavailable,
 the client SHALL make a genuine further attempt — from the device when the file is
 there, else with a freshly signed URL — rather than replaying the element that failed.
 
-This is a requirement and not an implementation detail because a media element
-that has already failed will not reload on its own: handed back to it, a
-request to play is refused without any new attempt being made, and the player
-stays dead for as long as it is on screen.
+A media element that has already failed does not load again by itself, so the player
+would stay dead for as long as it is on screen.
 
 #### Scenario: A second request recovers media that has become reachable
 

@@ -35,7 +35,7 @@ None — every route has a caller and every call resolves.
 | `POST /api/me/avatar/confirm` | `composables/useProfile.ts` | `profile.confirmAvatarUpload` |
 | `POST /api/media/confirm` | `composables/useMediaUpload.ts`<br>`pages/dev/media-spike.vue` | `media.confirmMediaUpload` |
 | `POST /api/media/process` | _none — QStash worker callback; the caller is the queue, never the client._ | `media.processUploadedMedia` |
-| `GET /api/media/status` | `pages/dev/media-spike.vue` | `media.getOwnMedia` |
+| `GET /api/media/status` | `composables/useKeptMoments.ts`<br>`pages/dev/media-spike.vue` | `media.getOwnMedia` |
 | `POST /api/media/upload` | `pages/dev/media-spike.vue` | `media.mintUploadSlot` |
 | `GET /api/speakers` | `components/compose/Sheet.vue` | `speakers.listSpeakers` |
 | `POST /api/speakers` | `components/compose/SpeakerChips.vue` | `speakers.createSpeaker` |
@@ -76,6 +76,7 @@ placeholder awaiting its ticket.
 - `components/profile/OptionGroup.vue`
 - `composables/useCompose.ts`
 - `composables/useEntryRemoval.ts`
+- `composables/useMomentSource.ts`
 - `composables/usePwa.ts`
 - `composables/useSignOut.ts`
 - `composables/useSpeakerLine.ts`
@@ -156,6 +157,7 @@ flowchart LR
     c_components_compose_SpeakerChips_vue["components/compose/SpeakerChips.vue"]
     c_composables_useEntitlements_ts["composables/useEntitlements.ts"]
     c_composables_useEntryPlayback_ts["composables/useEntryPlayback.ts"]
+    c_composables_useKeptMoments_ts["composables/useKeptMoments.ts"]
     c_composables_useKeptPhoto_ts["composables/useKeptPhoto.ts"]
     c_composables_useMagicLink_ts["composables/useMagicLink.ts"]
     c_composables_useMediaUpload_ts["composables/useMediaUpload.ts"]
@@ -286,6 +288,7 @@ flowchart LR
   c_pages_dev_media_spike_vue --> r_POST__api_media_confirm
   r_POST__api_media_confirm --> o_media_confirmMediaUpload
   r_POST__api_media_process --> o_media_processUploadedMedia
+  c_composables_useKeptMoments_ts --> r_GET__api_media_status
   c_pages_dev_media_spike_vue --> r_GET__api_media_status
   r_GET__api_media_status --> o_media_getOwnMedia
   c_pages_dev_media_spike_vue --> r_POST__api_media_upload

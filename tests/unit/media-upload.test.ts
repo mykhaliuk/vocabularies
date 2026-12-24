@@ -213,7 +213,7 @@ describe('create path', () => {
       entryId: undefined,
     });
 
-    expect(result).toEqual({ entryId: ENTRY_ID });
+    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
     expect(sequence()).toEqual([
       'POST /api/entries',
       `PUT ${UPLOAD_URL}`,
@@ -347,7 +347,7 @@ describe('create path', () => {
     requests.length = 0;
     const retry = await upload.submit(input, { entryId: undefined });
 
-    expect(retry).toEqual({ entryId: ENTRY_ID });
+    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
     expect(sequence()).toEqual(['POST /api/media/confirm']);
     expect(bodyOf('/api/media/confirm')).toEqual({ key: SLOT.key });
   });
@@ -363,7 +363,7 @@ describe('create path', () => {
     requests.length = 0;
     const retry = await upload.submit(input, { entryId: undefined });
 
-    expect(retry).toEqual({ entryId: ENTRY_ID });
+    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
     expect(sequence()).toEqual([
       `PUT ${UPLOAD_URL}`,
       'POST /api/media/confirm',
@@ -387,7 +387,7 @@ describe('create path', () => {
       entryId: undefined,
     });
 
-    expect(result).toEqual({ entryId: ENTRY_ID });
+    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
     expect(sequence()).toEqual([
       `POST /api/entries/${ENTRY_ID}/media`,
       `PUT ${UPLOAD_URL}`,
@@ -619,7 +619,10 @@ describe('cancelling is a discard', () => {
   test('a word already kept is not this session to throw away', async () => {
     const upload = useMediaUpload();
 
-    expect(await keeping(upload)).toEqual({ entryId: ENTRY_ID });
+    expect(await keeping(upload)).toEqual({
+      entryId: ENTRY_ID,
+      mediaId: 'media-1',
+    });
     requests.length = 0;
 
     upload.cancel();
@@ -681,7 +684,7 @@ describe('cancelling is a discard', () => {
 
     upload.askCancel();
     await releaseRequest('/api/media/confirm');
-    expect(await run).toEqual({ entryId: ENTRY_ID });
+    expect(await run).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
     expect(upload.phase.value).toBe('done');
 
     requests.length = 0;
@@ -699,7 +702,7 @@ describe('cancelling is a discard', () => {
     await tick();
     upload.askCancel();
     await releaseRequest('/api/media/confirm');
-    expect(await run).toEqual({ entryId: ENTRY_ID });
+    expect(await run).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
 
     requests.length = 0;
     upload.unaskCancel();
@@ -724,7 +727,7 @@ describe('cancelling is a discard', () => {
     await releaseRequest('/api/entries');
 
     expect(await abandoned).toBeNull();
-    expect(await kept).toEqual({ entryId: ENTRY_ID });
+    expect(await kept).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
     expect(upload.phase.value).toBe('done');
   });
 });
@@ -759,7 +762,7 @@ describe('a refused PUT', () => {
     requests.length = 0;
     const retry = await keep(upload);
 
-    expect(retry).toEqual({ entryId: ENTRY_ID });
+    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
     expect(sequence()).toEqual([
       `POST /api/entries/${ENTRY_ID}/media`,
       `PUT ${UPLOAD_URL}`,
@@ -817,7 +820,7 @@ describe('a refused PUT', () => {
     requests.length = 0;
     const retry = await keep(upload);
 
-    expect(retry).toEqual({ entryId: ENTRY_ID });
+    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
     expect(upload.phase.value).toBe('done');
     expect(sequence()).toEqual([
       `PUT ${UPLOAD_URL}`,
@@ -846,7 +849,7 @@ describe('attach path', () => {
       entryId: ENTRY_ID,
     });
 
-    expect(result).toEqual({ entryId: ENTRY_ID });
+    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
     expect(sequence()).toEqual([
       `POST ${attachUrl}`,
       `PUT ${UPLOAD_URL}`,
@@ -887,7 +890,7 @@ describe('attach path', () => {
       entryId: ENTRY_ID,
     });
 
-    expect(result).toEqual({ entryId: ENTRY_ID });
+    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
     expect(sequence()).toEqual([
       `POST ${attachUrl}`,
       `PUT ${UPLOAD_URL}`,
@@ -906,7 +909,7 @@ describe('attach path', () => {
     requests.length = 0;
     const result = await upload.submit(input, { entryId: undefined });
 
-    expect(result).toEqual({ entryId: ENTRY_ID });
+    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
     expect(sequence()).toEqual([
       'POST /api/entries',
       `PUT ${UPLOAD_URL}`,
@@ -926,7 +929,7 @@ describe('attach path', () => {
     requests.length = 0;
     const result = await upload.submit(input, { entryId: OTHER_ENTRY_ID });
 
-    expect(result).toEqual({ entryId: OTHER_ENTRY_ID });
+    expect(result).toEqual({ entryId: OTHER_ENTRY_ID, mediaId: 'media-1' });
     expect(sequence()).toEqual([
       `POST /api/entries/${OTHER_ENTRY_ID}/media`,
       `PUT ${OTHER_SLOT.uploadUrl}`,
@@ -948,7 +951,7 @@ describe('attach path', () => {
     requests.length = 0;
     const retry = await upload.submit(input, { entryId: ENTRY_ID });
 
-    expect(retry).toEqual({ entryId: ENTRY_ID });
+    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
     expect(sequence()).toEqual(['POST /api/media/confirm']);
     expect(bodyOf('/api/media/confirm')).toEqual({ key: SLOT.key });
   });

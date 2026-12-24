@@ -44,6 +44,7 @@ const pageOf = (words: FeedEntryView[], hasNext: boolean) => ({
 const createTestStore = (owed = { value: false }) => {
   let changes = 0;
   let outdated = 0;
+  let full = 0;
   const store = createWordStore({
     isEraseOwed: () => owed.value,
     onChange: () => {
@@ -52,12 +53,16 @@ const createTestStore = (owed = { value: false }) => {
     onOutdatedDisk: () => {
       outdated += 1;
     },
+    onFullDisk: () => {
+      full += 1;
+    },
     limitMs: 400,
   });
   return {
     ...store,
     countChanges: () => changes,
     countOutdated: () => outdated,
+    countFull: () => full,
   };
 };
 
@@ -427,5 +432,85 @@ describe('a device that gives no storage', () => {
     expect(isClean).toBe(true);
     holder.close();
     expect(await readIds(createTestStore())).toEqual([]);
+  });
+});
+
+describe('what the recordings need to know', () => {
+  const withMoment = (minute: number, status: MediaView['status'] = 'ready') =>
+    createWord(minute, { media: { ...MOMENT, mediaId: `m${minute}`, status } });
+
+  test('names the newest ready moments, and says that the disk answered', async () => {
+    globalThis.indexedDB = new IDBFactory();
+    const store = createTestStore();
+    await fill(store, [
+      withMoment(9, 'processing'),
+      withMoment(8),
+      createWord(7),
+      withMoment(6),
+      withMoment(5),
+    ]);
+    const { epoch } = await store.readCopy();
+    expect(await store.readMoments(2)).toEqual({
+      epoch,
+      isOnDisk: true,
+      isComplete: true,
+      newestFirst: ['m8', 'm6'],
+    });
+    expect(await store.readEpoch()).toEqual({ epoch, isOnDisk: true });
+  });
+
+  test('an owed erase takes the answer away from the disk', async () => {
+    globalThis.indexedDB = new IDBFactory();
+    const owed = { value: false };
+    const store = createTestStore(owed);
+    await fill(store, [withMoment(1)]);
+    owed.value = true;
+    const answer = await store.readMoments(5);
+    expect(answer.isOnDisk).toBe(false);
+    expect(answer.newestFirst).toEqual([]);
+    expect((await store.readEpoch()).isOnDisk).toBe(false);
+  });
+
+  test('a disk that stops answering is not taken for another session', async () => {
+    globalThis.indexedDB = new IDBFactory();
+    const store = createTestStore();
+    await fill(store, [withMoment(1)]);
+    globalThis.indexedDB = noStorage;
+    const get = spyOn(IDBObjectStore.prototype, 'get').mockImplementation(
+      () => {
+        throw new Error('gone');
+      },
+    );
+    try {
+      expect((await store.readEpoch()).isOnDisk).toBe(false);
+    } finally {
+      get.mockRestore();
+    }
+    expect(store.countFull()).toBe(0);
+  });
+
+  test('reports a full disk, also when the transaction ends for it', async () => {
+    for (const failure of ['request', 'transaction']) {
+      globalThis.indexedDB = new IDBFactory();
+      const store = createTestStore();
+      await fill(store, newestFirst(1));
+      const put = spyOn(IDBObjectStore.prototype, 'put').mockImplementation(
+        function fail(this: IDBObjectStore) {
+          if (failure === 'request') {
+            throw new DOMException('full', 'QuotaExceededError');
+          }
+          Object.defineProperty(this.transaction, 'error', {
+            value: new DOMException('full', 'QuotaExceededError'),
+          });
+          throw new DOMException('cancelled', 'AbortError');
+        } as never,
+      );
+      try {
+        await fill(store, newestFirst(1, 2));
+      } finally {
+        put.mockRestore();
+      }
+      expect(store.countFull()).toBe(1);
+    }
   });
 });

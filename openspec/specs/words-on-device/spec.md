@@ -11,7 +11,8 @@ without a network. The copy follows the server, and it belongs to one session.
 
 After a sign-in, the app SHALL copy all the words of the person to the device
 without an action of the person. The copy SHALL hold everything that the feed and
-the word screen show, except the audio, the video and the poster.
+the word screen show. The files of the moments have their own rules, in
+`moments-on-device`.
 
 #### Scenario: A word that was never opened
 

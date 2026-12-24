@@ -1,9 +1,11 @@
+# moments-on-device Specification
+
 ## Purpose
 
 The newest recordings of the person are on their device, so they play without a
 network. They follow the kept words, stay within a limit, and belong to one session.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: The device keeps the newest moments
 
@@ -37,8 +39,8 @@ age of its word. Audio and video count alike.
 #### Scenario: One file cannot be copied
 
 - **WHEN** the file of one moment is missing, broken or too slow
-- **THEN** the app copies the other moments, and it does not ask for that file again and
-  again
+- **THEN** the app copies the other moments, and it asks for that file again only when the
+  person comes back or the network returns
 
 ### Requirement: The kept moments follow the kept words
 
@@ -60,8 +62,7 @@ MUST NOT remove a file because the kept words are incomplete or cannot be read.
 #### Scenario: The copy of the words was interrupted
 
 - **WHEN** the kept words are incomplete
-- **THEN** the files of the words that are missing stay on the device, unless their space is
-  needed
+- **THEN** the files of the words that are missing stay on the device
 
 ### Requirement: Kept moments belong to one session
 
@@ -91,7 +92,6 @@ the copy of moments. When the words do not fit, the app SHALL remove the kept mo
 - **WHEN** a moment does not fit on the device
 - **THEN** the words stay on the device, the feed works, and the moment plays with a
   network
-- **AND** the app does not remove and download the same moments at each start
 
 #### Scenario: The storage stops answering
 
