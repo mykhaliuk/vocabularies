@@ -1,7 +1,8 @@
 // The words of the person on their device (ADR-0024). The copy is disposable:
 // the server is the source of truth, and an erase can come at any moment.
-import { openDB } from 'idb';
-import type { DBSchema, IDBPDatabase, IDBPTransaction } from 'idb';
+import { LimitError, atMost, createDeviceDatabase } from './device-database';
+import type { DBSchema } from 'idb';
+import type { DiskTransaction, Mode } from './device-database';
 import type { MeResponse, PublicUser } from '~/server/utils/auth';
 import type {
   EntryView,
@@ -12,7 +13,6 @@ import type {
 const DATABASE = 'vocabu';
 const VERSION = 1;
 const LIMIT_MS = 2000;
-const LAST_CHANCE_MS = 300;
 
 const COPY = 'copy';
 const ACCOUNT = 'account';
@@ -53,8 +53,6 @@ interface Schema extends DBSchema {
   meta: { key: string; value: Copy | KeptAccount };
 }
 
-type Mode = 'readonly' | 'readwrite';
-
 interface Transaction {
   readCopy: () => Promise<Copy | undefined>;
   writeCopy: (copy: Copy) => Promise<unknown>;
@@ -78,24 +76,6 @@ type Work<T> = (transaction: Transaction) => Promise<T>;
 interface Place {
   runTransaction: <T>(mode: Mode, work: Work<T>) => Promise<T>;
 }
-
-class LimitError extends Error {
-  constructor() {
-    super('the store gave no answer in time');
-  }
-}
-
-const atMost = <T>(operation: Promise<T>, limitMs: number): Promise<T> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    // Two timers: after a sleep of the phone the first one fires at once, and the
-    // answer that waited with it needs a moment to arrive.
-    timer = setTimeout(() => {
-      timer = setTimeout(() => reject(new LimitError()), LAST_CHANCE_MS);
-    }, limitMs - LAST_CHANCE_MS);
-  });
-  return Promise.race([operation, limit]).finally(() => clearTimeout(timer));
-};
 
 export const isQuotaError = (error: unknown) =>
   (error as { name?: string } | null)?.name === 'QuotaExceededError';
@@ -142,15 +122,9 @@ const windowRange = (newest: WordKey | null, oldest: WordKey | null) => {
   return null;
 };
 
-type DiskTransaction = IDBPTransaction<
-  Schema,
-  ('entries' | 'meta')[],
-  'readwrite'
->;
-
 // Only IndexedDB requests may be awaited in here: a transaction closes across
 // any other await.
-const onDisk = (transaction: DiskTransaction): Transaction => {
+const onDisk = (transaction: DiskTransaction<Schema>): Transaction => {
   const entries = transaction.objectStore('entries');
   const meta = transaction.objectStore('meta');
   const byAge = entries.index('byAge');
@@ -174,66 +148,21 @@ const onDisk = (transaction: DiskTransaction): Transaction => {
   };
 };
 
-const createDisk = () => {
-  let connection: Promise<IDBPDatabase<Schema>> | null = null;
-
-  const disconnect = () => {
-    connection = null;
+const createDisk = (): Place => {
+  const database = createDeviceDatabase<Schema>({
+    name: DATABASE,
+    version: VERSION,
+    stores: ['entries', 'meta'],
+    upgrade: (created) => {
+      const entries = created.createObjectStore('entries', { keyPath: 'id' });
+      entries.createIndex('byAge', ['createdAt', 'id']);
+      created.createObjectStore('meta');
+    },
+  });
+  return {
+    runTransaction: (mode, work) =>
+      database.runTransaction(mode, (transaction) => work(onDisk(transaction))),
   };
-
-  const connect = () => {
-    if (connection) return connection;
-    connection = openDB<Schema>(DATABASE, VERSION, {
-      upgrade: (database) => {
-        const entries = database.createObjectStore('entries', {
-          keyPath: 'id',
-        });
-        entries.createIndex('byAge', ['createdAt', 'id']);
-        database.createObjectStore('meta');
-      },
-      // A newer version waits for this page to let go.
-      blocking: (_current, _next, event) => {
-        (event.target as IDBDatabase).close();
-        disconnect();
-      },
-      terminated: disconnect,
-    });
-    connection.catch(disconnect);
-    return connection;
-  };
-
-  const tryTransaction = async <T>(mode: Mode, work: Work<T>): Promise<T> => {
-    const database = await connect();
-    const transaction = database.transaction(['entries', 'meta'], mode);
-    const { done } = transaction;
-    // A failure is reported by `work` or by the await below.
-    done.catch(() => {});
-    try {
-      const result = await work(onDisk(transaction as DiskTransaction));
-      await done;
-      return result;
-    } catch (error) {
-      const reason = transaction.error ?? error;
-      try {
-        transaction.abort();
-      } catch {
-        // It is over already.
-      }
-      throw reason;
-    }
-  };
-
-  // Safari can lose a connection while the app is in the background.
-  const runTransaction = async <T>(mode: Mode, work: Work<T>): Promise<T> => {
-    try {
-      return await tryTransaction(mode, work);
-    } catch {
-      disconnect();
-      return tryTransaction(mode, work);
-    }
-  };
-
-  return { runTransaction };
 };
 
 // --- the memory of the page ---
