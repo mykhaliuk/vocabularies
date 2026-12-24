@@ -65,6 +65,7 @@ bun run start:dev          # local nuxt → dev cloud (Neon dev, R2 dev, etc.)
 | `bun run infra:reset`          | Stop and wipe volumes                         |
 | `bun run build`                | Build for production                          |
 | `bun run preview`              | Preview production build                      |
+| `bun run analyze`              | Show what is in the bundle, by package        |
 | `bun run lint`                 | OxLint                                        |
 | `bun run fmt` / `fmt:check`    | Oxfmt                                         |
 | `bun run typecheck`            | `nuxt typecheck` (`vue-tsc -b --noEmit`)      |

@@ -15,6 +15,7 @@
     "build": "nuxt build",
     "vercel-build": "node scripts/ratelimit-gate.js && node scripts/migrate-deploy.js && nuxt build && node scripts/precache-check.js .vercel/output/static",
     "preview": "nuxt preview",
+    "analyze": "nuxt analyze",
     "postinstall": "node scripts/fonts-vendor.js && nuxt prepare",
     "lint": "oxlint app.vue error.vue assets components composables db e2e layouts middleware pages plugins scripts server shared tests utils *.config.js",
     "fmt": "oxfmt .",
