@@ -189,6 +189,7 @@ describeBody('entries/index.post', {
     ],
     same({ word: 'w', sid: LOOSE_UUID }),
     same({ word: 'w', media: UPLOAD }),
+    same({ id: UUID, word: 'w', saidAt: '2026-01-02' }),
     [{ word: ` ${'w'.repeat(200)} ` }, { word: 'w'.repeat(200) }],
   ],
   rejects: [
@@ -200,6 +201,8 @@ describeBody('entries/index.post', {
     { word: 'w', story: 's'.repeat(5001) },
     { word: 'w', sid: 'not-a-uuid' },
     { word: 'w', sid: null },
+    { word: 'w', id: UUID, media: UPLOAD },
+    { word: 'w', saidAt: '2999-01-01' },
     ...BAD_UPLOADS.map((media) => ({ word: 'w', media })),
   ],
 });

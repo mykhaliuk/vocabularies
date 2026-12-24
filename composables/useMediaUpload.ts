@@ -1,4 +1,9 @@
-import type { EntryView, MediaView } from '~/server/utils/entry-view';
+import type {
+  EntrySpeakerView,
+  EntryView,
+  MediaView,
+} from '~/server/utils/entry-view';
+import type { Author } from './useWaitingWords';
 
 export type ComposePhase =
   | 'idle'
@@ -11,9 +16,8 @@ export type ComposePhase =
 export interface ComposeInput {
   word: string;
   gloss: string;
-  // Speaker id from the chip row (VKB-97); absent attributes the word to the
-  // user themselves.
   sid: string | undefined;
+  speaker: EntrySpeakerView | null;
   story: string;
   file: File | null;
 }
@@ -98,27 +102,6 @@ const SETTLING_PHASES: ReadonlySet<ComposePhase> = new Set([
   'finalizing',
 ]);
 
-// Deleting the entry detaches its in-flight media row rather than orphaning
-// it: `entry_id` cascades and `pending_entry_id` is set null, so the row that
-// arrives later finds nothing to claim (ADR-0009). Nobody waits for this —
-// the sheet is already gone, and a failure leaves the same orphan today's
-// cancel does.
-const discardEntry = async (entryId: string) => {
-  try {
-    await keepWordChange(
-      () =>
-        $fetch(`/api/entries/${encodeURIComponent(entryId)}`, {
-          method: 'DELETE',
-          credentials: 'include',
-        }),
-      (store, _answer, epoch) => store.removeWord(entryId, epoch),
-    );
-    useEntryRemoval().notifyRemoved(entryId);
-  } catch (error) {
-    console.error('[useMediaUpload] discarding a cancelled word failed', error);
-  }
-};
-
 // XHR, not fetch, for one reason: upload progress. `fetch` reports none —
 // `Response.body` is the download — and the replacement that would, a
 // `ReadableStream` body with `duplex: 'half'`, is Chromium-only, so it is out
@@ -161,7 +144,7 @@ const toMediaDeclaration = (file: File) => ({
   sizeBytes: file.size,
 });
 
-const createEntry = async (input: ComposeInput) => {
+const createEntry = async (input: ComposeInput, file: File) => {
   const created = await keepWordChange(
     () =>
       $fetch<{
@@ -176,7 +159,7 @@ const createEntry = async (input: ComposeInput) => {
           gloss: omitIfBlank(input.gloss),
           sid: input.sid,
           story: omitIfBlank(input.story),
-          media: input.file ? toMediaDeclaration(input.file) : undefined,
+          media: toMediaDeclaration(file),
         },
       }),
     (store, { entry, media }, epoch) =>
@@ -184,6 +167,15 @@ const createEntry = async (input: ComposeInput) => {
   );
   return { entryId: created.entry.id, upload: created.upload };
 };
+
+interface Draft {
+  author: Promise<Author>;
+  id: string;
+  content: string | null;
+}
+
+const describe = ({ word, gloss, sid, story }: ComposeInput) =>
+  JSON.stringify([word, gloss, sid, story]);
 
 const attachMedia = async (entryId: string, file: File) => {
   const attached = await $fetch<{ upload: UploadSlot }>(
@@ -212,6 +204,39 @@ export const useMediaUpload = () => {
   // is a numbered run, and only a run that still owns the shared state above
   // and the refs below may write them.
   let runId = 0;
+
+  let draft: Draft | null = null;
+
+  const startDraft = () => {
+    draft = {
+      author: identifyAuthor(),
+      id: crypto.randomUUID(),
+      content: null,
+    };
+  };
+
+  const keepWithoutMedia = async (input: ComposeInput) => {
+    if (draft === null) throw new Error('[useMediaUpload] no draft is open');
+    const content = describe(input);
+    if (draft.content !== null && draft.content !== content) {
+      draft.id = crypto.randomUUID();
+    }
+    draft.content = content;
+    const { id, author } = draft;
+    await keepNewWord(
+      {
+        id,
+        word: input.word.trim(),
+        gloss: input.gloss.trim() || null,
+        story: input.story.trim() || null,
+        sid: input.sid ?? null,
+        speaker: input.speaker,
+        saidAt: toLocalDay(new Date()),
+      },
+      await author,
+    );
+    return { entryId: id, upload: null };
+  };
 
   // Monotonic: a cancel cancels every run up to the current one. That is not
   // over-reach — a later run can only exist because the user dismissed the
@@ -267,7 +292,7 @@ export const useMediaUpload = () => {
   };
 
   const discardRun = (run: number, entryId: string, isOwnEntry: boolean) => {
-    if (isOwnEntry) void discardEntry(entryId);
+    if (isOwnEntry) void requestDeletion(entryId);
     return abandonRun(run);
   };
 
@@ -341,7 +366,9 @@ export const useMediaUpload = () => {
         const opened =
           into !== undefined && file !== null
             ? await attachMedia(into, file)
-            : await createEntry(input);
+            : await (file === null
+                ? keepWithoutMedia(input)
+                : createEntry(input, file));
         // Before the shared state, so a cancelled run cannot hand its slot
         // to the run that replaced it.
         if (isCancelled(run)) {
@@ -430,6 +457,7 @@ export const useMediaUpload = () => {
   };
 
   return {
+    startDraft,
     phase,
     progress,
     errorMessage,

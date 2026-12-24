@@ -1,3 +1,5 @@
+import type { UnsentWords } from './useWaitingWords';
+
 const SIGN_OUT_WAIT_MS = 3000;
 
 const FEED_STATE_KEYS = [
@@ -12,6 +14,7 @@ export const clearPrivateMemory = () => {
   clearNuxtState(FEED_STATE_KEYS, { reset: true });
   clearNuxtData('feed');
   forgetWordsInMemory();
+  forgetWaitingWords();
   // Not clearNuxtState: the compose sheet is still mounted and reads these.
   const { editedEntry, editedMedia } = useCompose();
   editedEntry.value = null;
@@ -30,20 +33,12 @@ export const closePrivateScreen = async () => {
   clearPrivateMemory();
 };
 
-const waitAtMost = (work: Promise<unknown>, limitMs: number) =>
-  Promise.race([
-    work,
-    new Promise((resolve) => {
-      setTimeout(resolve, limitMs);
-    }),
-  ]);
-
 export const useSignOut = () => {
   const signingOut = ref(false);
 
-  const signOut = async () => {
-    if (signingOut.value) return;
-    signingOut.value = true;
+  const unsent = ref<UnsentWords | null>(null);
+
+  const endSession = async (destination: string) => {
     // Left by a link whose page never started the app. It would undo this.
     takeNewSessionCookie();
     const eraseNote = oweErase();
@@ -52,8 +47,29 @@ export const useSignOut = () => {
     await waitAtMost(deliverSignOut(), SIGN_OUT_WAIT_MS);
     signingOut.value = false;
     clearPrivateMemory();
-    await navigateTo('/');
+    await navigateTo(destination);
   };
 
-  return { signingOut, signOut };
+  const signOut = async () => {
+    if (signingOut.value) return;
+    signingOut.value = true;
+    unsent.value = await sendBeforeSignOut();
+    const isSessionOver = readDeviceSession() === 'out';
+    if (isSessionOver) await closePrivateScreen();
+    else if (unsent.value === null) await endSession('/');
+    signingOut.value = false;
+  };
+
+  const stay = () => {
+    unsent.value = null;
+  };
+
+  const signOutAndDelete = async () => {
+    if (signingOut.value || unsent.value === null) return;
+    signingOut.value = true;
+    const isRemoved = await deleteUnsentWords(unsent.value.owner);
+    await endSession(isRemoved ? '/' : '/login?error=words-left');
+  };
+
+  return { signingOut, signOut, unsent, stay, signOutAndDelete };
 };

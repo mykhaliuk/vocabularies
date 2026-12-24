@@ -2,6 +2,8 @@
 import { Loader2 } from 'lucide-vue-next';
 import type { EntryDetailResponse } from '~/server/utils/entry-view';
 import type { SpeakerView } from '~/server/utils/speaker-view';
+import type { KnownSpeaker } from '~/composables/useWords';
+import { GLOSS_MAX, STORY_MAX, WORD_MAX } from '~/shared/entry-limits';
 
 // Compose bottom sheet (prototype compose.jsx / compose-dark screenshot),
 // adapted to upload-first (VKB-67). Rises over the blurred app behind it.
@@ -9,6 +11,7 @@ const { t } = useI18n();
 const { isOpen, close, notifyPosted, notifySaved, editedEntry, editedMedia } =
   useCompose();
 const {
+  startDraft,
   phase,
   progress,
   errorMessage,
@@ -96,28 +99,34 @@ watch(file, () => {
   swap();
 });
 
-// The chip row's people. Fetched on every sheet OPENING, never while it is
-// open: the MRU order settles between sessions, so chips do not move under
-// the thumb (speaker-spec §Creation flow). A failed fetch degrades to just
-// "＋ someone new" — attribution is optional, the word is not blocked.
-const speakersList = ref<SpeakerView[]>([]);
+const speakersList = ref<KnownSpeaker[]>([]);
+
+const chosenSpeaker = computed(() => {
+  const chosen = speakersList.value.find(({ id }) => id === sid.value);
+  if (!chosen) return null;
+  const { name, tone, rel, birthday } = chosen;
+  return { name, tone, rel, birthday };
+});
+
+const addSpeakers = (speakers: KnownSpeaker[]) => {
+  const known = new Set(speakersList.value.map(({ id }) => id));
+  const missing = speakers.filter(({ id }) => !known.has(id));
+  speakersList.value = [...speakersList.value, ...missing];
+};
 
 const loadSpeakers = async () => {
+  addSpeakers(await readKeptSpeakers());
   try {
     const res = await $fetch<{ speakers: SpeakerView[] }>('/api/speakers', {
       credentials: 'include',
     });
-    speakersList.value = res.speakers;
+    addSpeakers(res.speakers);
   } catch (error) {
     console.error('[ComposeSheet] speakers load failed', error);
   }
 };
 
-// A person created inline joins the end of the row already selected; the
-// MRU order catches up on the next opening.
-const onSpeakerCreated = (speaker: SpeakerView) => {
-  speakersList.value = [...speakersList.value, speaker];
-};
+const onSpeakerCreated = (speaker: SpeakerView) => addSpeakers([speaker]);
 
 const isBusy = computed(
   () =>
@@ -194,6 +203,8 @@ watch(isOpen, (open) => {
     return;
   }
   fillForm();
+  if (!isEditing.value) startDraft();
+  speakersList.value = [];
   void loadSpeakers();
   focusTimer = setTimeout(() => wordInput.value?.focus(), 280);
 });
@@ -283,6 +294,7 @@ const onKeep = async () => {
       word: word.value,
       gloss: gloss.value,
       sid: sid.value,
+      speaker: chosenSpeaker.value,
       story: story.value,
       file: file.value,
     },
@@ -340,6 +352,7 @@ const saveMedia = async (entryId: string) => {
       word: word.value,
       gloss: gloss.value,
       sid: sid.value,
+      speaker: chosenSpeaker.value,
       story: story.value,
       file: file.value,
     },
@@ -443,6 +456,7 @@ const onPrimary = async () => {
         </label>
         <input
           id="compose-word"
+          :maxlength="WORD_MAX"
           ref="wordInput"
           v-model="word"
           class="compose__word"
@@ -471,6 +485,7 @@ const onPrimary = async () => {
           </label>
           <input
             id="compose-gloss"
+            :maxlength="GLOSS_MAX"
             v-model="gloss"
             class="compose__input"
             :placeholder="t('app.compose.glossPlaceholder')"
@@ -484,6 +499,7 @@ const onPrimary = async () => {
           </label>
           <textarea
             id="compose-story"
+            :maxlength="STORY_MAX"
             v-model="story"
             class="compose__input compose__textarea"
             rows="3"

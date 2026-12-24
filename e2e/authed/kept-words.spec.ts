@@ -1,9 +1,7 @@
 import {
   clickUntil,
   expect,
-  findMagicLink,
   readDevice,
-  serverLogSize,
   settleDetailHydration,
   signIn,
   uniqueEmail,
@@ -12,13 +10,16 @@ import {
 import {
   AFTER_THE_LIMIT,
   NEVER_MS,
-  askForLink,
-  expectApp,
+  announce,
+  cards,
   expectSignIn,
   launchFromHomeScreen,
+  launchOffline,
   navigation,
+  openNewLink,
   openWithWorker,
   sessionCookie,
+  signInByCode,
   signOut,
   signOutWithoutNetwork,
   test,
@@ -59,7 +60,6 @@ const expectKept = (page: Page, words: string[]) =>
     }, AFTER_THE_LIMIT)
     .toEqual(words);
 
-const cards = (page: Page) => page.locator('.entry__word');
 const more = (page: Page) => page.getByRole('button', { name: 'show more' });
 
 const showAll = async (page: Page) => {
@@ -69,15 +69,6 @@ const showAll = async (page: Page) => {
     await expect.poll(() => cards(page).count()).toBeGreaterThan(shown);
   }
 };
-
-const launchOffline = async (page: Page, server: { goDown: () => void }) => {
-  server.goDown();
-  await launchFromHomeScreen(page);
-  await expectApp(page, /\/feed$/);
-};
-
-const announce = (page: Page, name: 'online') =>
-  page.evaluate((event) => window.dispatchEvent(new Event(event)), name);
 
 const openMenu = async (page: Page) => {
   const menu = page.locator('.actions__menu');
@@ -99,14 +90,6 @@ const pickDate = async (page: Page, date: string) => {
   );
   await field.fill(date);
   await page.getByRole('button', { name: 'done' }).click();
-};
-
-const openNewLink = async (page: Page, email: string) => {
-  const offset = await serverLogSize();
-  await page.request.post('/api/auth/magic-link', { data: { email } });
-  const link = new URL(await findMagicLink(email, offset));
-  await page.goto(`${link.pathname}${link.search}`);
-  await expect(page).toHaveURL(/\/feed$/);
 };
 
 // The first page of a device that has kept nothing yet.
@@ -484,23 +467,12 @@ test('the next person who signs in by code sees only their own words', async ({
     });
   await breakErase();
   await signOut(app);
-  const email = uniqueEmail('by-code');
-  const offset = await serverLogSize();
   await launchFromHomeScreen(app);
   await expectSignIn(app);
   await breakErase();
-  await askForLink(app, email);
-  const link = new URL(await findMagicLink(email, offset));
-  const context = await browser.newContext({ baseURL: server.origin });
-  const mailbox = await context.newPage();
-  await mailbox.goto(`${link.pathname}${link.search}`);
-  const code = await mailbox.getByRole('status').innerText();
-  await context.close();
 
-  await app.getByLabel('Confirmation code').fill(code.trim());
-  await app.getByRole('button', { name: 'Confirm' }).click();
+  await signInByCode(app, browser, server, uniqueEmail('by-code'));
 
-  await expectApp(app, /\/feed$/);
   await expect(app.getByText(NO_WORDS)).toBeVisible();
   await expect(app.getByText('secret')).toHaveCount(0);
   await expect.poll(async () => (await readDevice(app)).words).toEqual([]);

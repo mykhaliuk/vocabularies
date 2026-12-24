@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, Plus } from 'lucide-vue-next';
 import { speakerAgeAt } from '~/shared/speaker-age';
+import type { KnownSpeaker } from '~/composables/useWords';
 import type { SpeakerView } from '~/server/utils/speaker-view';
 
 // "Who said it" as a chip row (VKB-97, speaker-spec §Creation flow):
@@ -9,7 +10,7 @@ import type { SpeakerView } from '~/server/utils/speaker-view';
 // optional forever. Creating a person never costs the word being written:
 // the panel lives inside the sheet, and Add selects the fresh chip.
 const props = defineProps<{
-  speakers: SpeakerView[];
+  speakers: KnownSpeaker[];
   selected: string | undefined;
 }>();
 

@@ -14,6 +14,8 @@ export const DOMAIN_ERROR_CODES = Object.freeze({
   videoUploadForbidden: 'VIDEO_UPLOAD_FORBIDDEN',
   uploadTooLarge: 'UPLOAD_TOO_LARGE',
   entryNotFound: 'ENTRY_NOT_FOUND',
+  entryIdTaken: 'ENTRY_ID_TAKEN',
+  entryRemovedMeanwhile: 'ENTRY_REMOVED_MEANWHILE',
   speakerNotFound: 'SPEAKER_NOT_FOUND',
   mediaNotFound: 'MEDIA_NOT_FOUND',
   storageUnavailable: 'STORAGE_UNAVAILABLE',

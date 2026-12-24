@@ -2,6 +2,7 @@ import { z } from 'zod';
 // Relative, not the `~` alias: this module is imported directly by
 // tests/unit (bun test, no Nuxt alias resolution), same reason
 // server/utils/entitlements.ts keeps its runtime imports relative.
+import { GLOSS_MAX, STORY_MAX, WORD_MAX } from '../../shared/entry-limits';
 import { isValidIsoDate } from '../../shared/speaker-age';
 import type { EntryPatch } from '../domain/entries';
 
@@ -43,19 +44,20 @@ export const notInFuture = (value: string, now: Date = new Date()) => {
   return value <= tomorrow.toISOString().slice(0, 10);
 };
 
+export const SaidAt = z
+  .string()
+  .refine(isValidIsoDate, 'invalid date')
+  .refine(notInFuture, 'date cannot be in the future');
+
 export const EntryPatchBody = z
   .object({
-    word: z.string().trim().min(1).max(200).optional(),
-    gloss: z.string().trim().max(500).nullable().optional(),
-    story: z.string().trim().max(5000).nullable().optional(),
+    word: z.string().trim().min(1).max(WORD_MAX).optional(),
+    gloss: z.string().trim().max(GLOSS_MAX).nullable().optional(),
+    story: z.string().trim().max(STORY_MAX).nullable().optional(),
     // The frozen-age anchor (entry-view.ts) — a future date would predate a
     // memory that has not happened yet, so it is refused here, not deep in
     // the domain layer.
-    saidAt: z
-      .string()
-      .refine(isValidIsoDate, 'invalid date')
-      .refine(notInFuture, 'date cannot be in the future')
-      .optional(),
+    saidAt: SaidAt.optional(),
     sid: z.guid().nullable().optional(),
   })
   .strict()

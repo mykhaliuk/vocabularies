@@ -24,6 +24,10 @@ const {
   confirmCode,
 } = useMagicLink({ pollClaim: true });
 const inputRef = ref<HTMLInputElement | null>(null);
+const hasWaiting = ref(false);
+onMounted(async () => {
+  hasWaiting.value = await hasUnsentWords();
+});
 const code = ref('');
 const validCode = computed(() => CONFIRM_CODE_PATTERN.test(code.value));
 
@@ -64,6 +68,7 @@ function getErrorMessage(
   if (code === 'token-expired') return t('login.errors.tokenExpired');
   if (code === 'signin-failed') return t('login.errors.signinFailed');
   if (code === 'too-many') return t('login.errors.tooMany');
+  if (code === 'words-left') return t('login.errors.wordsLeft');
   return '';
 }
 
@@ -112,6 +117,10 @@ async function resend() {
 
         <p v-if="errorMessage" role="alert" class="auth__error">
           {{ errorMessage }}
+        </p>
+
+        <p v-if="hasWaiting" role="status" class="auth__waiting">
+          {{ $t('login.wordsWait') }}
         </p>
 
         <form class="auth__form" novalidate @submit.prevent="submit">
@@ -377,6 +386,15 @@ async function resend() {
   &:read-only {
     background: var(--surface-sunk);
   }
+}
+
+.auth__waiting {
+  margin: 0 0 var(--space-5);
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  line-height: var(--leading-normal);
 }
 
 .auth__hint {

@@ -1,9 +1,16 @@
 <script setup lang="ts">
+import { Clock, CircleAlert } from 'lucide-vue-next';
 import type { FeedEntryView } from '~/server/utils/entry-view';
 
-const props = defineProps<{
-  entry: FeedEntryView;
-}>();
+const props = withDefaults(
+  defineProps<{
+    entry: FeedEntryView;
+    delivery?: 'waiting' | 'refused' | null;
+  }>(),
+  { delivery: null },
+);
+
+const emit = defineEmits<{ retry: []; remove: [] }>();
 
 // Bold name, faint "· relation · age" tail — shared with the word detail
 // screen, which must read identically (composables/useSpeakerLine.ts). No
@@ -30,6 +37,7 @@ const entryPath = computed(
 );
 
 const openEntry = (event: MouseEvent) => {
+  if (props.delivery !== null) return;
   // A tap that landed on the headword link or on a media control has
   // already been answered — do not answer it twice. Element, not
   // HTMLElement: a tap on a Lucide glyph reports the <svg> as its target.
@@ -54,7 +62,11 @@ const openEntry = (event: MouseEvent) => {
 </script>
 
 <template>
-  <article class="entry" @click="openEntry">
+  <article
+    class="entry"
+    :class="{ 'entry--unsent': delivery !== null }"
+    @click="openEntry"
+  >
     <p class="entry__speaker">
       <span class="entry__speaker-lead">{{ speakerLead }}</span
       ><span v-if="speakerRest" class="entry__speaker-rest">{{
@@ -63,7 +75,11 @@ const openEntry = (event: MouseEvent) => {
     </p>
 
     <h2 class="entry__word" :style="{ fontSize: `${headwordSize}px` }">
-      <NuxtLink class="entry__link" :to="entryPath">
+      <template v-if="delivery !== null">
+        <span class="entry__quote">“</span>{{ entry.word
+        }}<span class="entry__quote">”</span>
+      </template>
+      <NuxtLink v-else class="entry__link" :to="entryPath">
         <span class="entry__quote">“</span>{{ entry.word
         }}<span class="entry__quote">”</span>
       </NuxtLink>
@@ -83,6 +99,37 @@ const openEntry = (event: MouseEvent) => {
       :entry-id="entry.id"
       @click.stop
     />
+
+    <div
+      v-if="delivery !== null"
+      class="entry__delivery"
+      :class="{ 'entry__delivery--refused': delivery === 'refused' }"
+    >
+      <span class="entry__delivery-mark">
+        <Clock v-if="delivery === 'waiting'" :size="14" aria-hidden="true" />
+        <CircleAlert v-else :size="14" aria-hidden="true" />
+        {{
+          delivery === 'waiting'
+            ? $t('app.feed.delivery.waiting')
+            : $t('app.feed.delivery.refused')
+        }}
+      </span>
+      <button
+        v-if="delivery === 'refused'"
+        type="button"
+        class="entry__delivery-action"
+        @click="emit('retry')"
+      >
+        {{ $t('app.feed.delivery.retry') }}
+      </button>
+      <button
+        type="button"
+        class="entry__delivery-action"
+        @click="emit('remove')"
+      >
+        {{ $t('app.feed.delivery.delete') }}
+      </button>
+    </div>
   </article>
 </template>
 
@@ -160,5 +207,54 @@ const openEntry = (event: MouseEvent) => {
 .entry__media {
   margin-top: 2px;
   width: 100%;
+}
+
+.entry--unsent {
+  cursor: default;
+}
+
+.entry__delivery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: var(--space-3);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  color: var(--ink-3);
+  animation: entry-delivery-appears 0.2s ease-out 1.5s backwards;
+}
+
+.entry__delivery--refused {
+  color: var(--danger);
+}
+
+.entry__delivery-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.entry__delivery-action {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-weight: var(--w-semibold);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+  }
+}
+
+@keyframes entry-delivery-appears {
+  from {
+    visibility: hidden;
+    opacity: 0;
+  }
 }
 </style>

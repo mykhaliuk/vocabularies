@@ -13,6 +13,7 @@ interface Fault {
   status: number | null;
   method: string | null;
   cutAfterBytes: number | null;
+  isAnswerLost: boolean;
 }
 
 type Reachability = 'up' | 'down' | 'silent';
@@ -120,6 +121,10 @@ export const startUnreliableServer = async () => {
           answer.headers['content-type'] ?? '',
         );
         later(async () => {
+          if (fault?.isAnswerLost) {
+            response.destroy();
+            return;
+          }
           if (!hasAddresses) {
             response.writeHead(answer.statusCode ?? 502, answerHeaders);
             answer.pipe(response);
@@ -181,6 +186,7 @@ export const startUnreliableServer = async () => {
       status: null,
       method: null,
       cutAfterBytes: null,
+      isAnswerLost: false,
       ...fault,
     });
   };
@@ -209,6 +215,7 @@ export const startUnreliableServer = async () => {
       answerDelayMs: number,
       method: string | null = null,
     ) => addFault(pattern, { answerDelayMs, method }),
+    loseAnswer: (pattern: RegExp) => addFault(pattern, { isAnswerLost: true }),
     failWith: (pattern: RegExp, status: number) =>
       addFault(pattern, { status }),
     cutAfter: (pattern: RegExp, cutAfterBytes: number) =>

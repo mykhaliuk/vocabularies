@@ -190,6 +190,15 @@ describe.each([
     expect((await store.readCopy()).isComplete).toBe(false);
   });
 
+  test('a late answer to a creation does not replace a newer word', async () => {
+    await fill(store, [createWord(1, { word: 'newer', updatedAt: at(9) })]);
+    const { epoch } = await store.readCopy();
+
+    await store.addWord(createWord(1), epoch);
+
+    expect((await store.readWord('id-01'))?.word).toBe('newer');
+  });
+
   test('a page from before a change is stale', async () => {
     await fill(store, newestFirst(1, 2));
     const asked = await store.readCopy();

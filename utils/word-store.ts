@@ -434,7 +434,11 @@ export const createWordStore = ({
     });
 
   const addWord = (word: FeedEntryView, epoch: string) =>
-    applyChange(epoch, (transaction) => transaction.writeWord(word));
+    applyChange(epoch, async (transaction) => {
+      const kept = await transaction.readWord(word.id);
+      if (kept && kept.updatedAt > word.updatedAt) return;
+      await transaction.writeWord(word);
+    });
 
   // Only a word that is still here: its deletion can overtake this answer. The
   // moment stays, because it can be newer than the answer.

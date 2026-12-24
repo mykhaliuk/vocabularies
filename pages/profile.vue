@@ -7,7 +7,12 @@ const { t, locale, locales, setLocale } = useI18n();
 useHead(() => ({ title: t('app.profile.pageTitle') }));
 
 const { mode: themeMode, setMode: setThemeMode } = useTheme();
-const { signingOut, signOut } = useSignOut();
+const { signingOut, signOut, unsent, stay, signOutAndDelete } = useSignOut();
+
+const unsentQuestion = ref<HTMLElement | null>(null);
+watch(unsentQuestion, (question) => {
+  question?.scrollIntoView({ block: 'end' });
+});
 
 type LocaleCode = Parameters<typeof setLocale>[0];
 
@@ -109,7 +114,30 @@ await ready;
     />
 
     <div class="profile__sign-out">
+      <div
+        v-if="unsent"
+        ref="unsentQuestion"
+        class="profile__unsent"
+        role="alert"
+      >
+        <p class="profile__unsent-text">
+          {{ $t('app.profile.unsent.question', unsent.count) }}
+        </p>
+        <VButton variant="secondary" size="lg" full @click="stay">
+          {{ $t('app.profile.unsent.stay') }}
+        </VButton>
+        <VButton
+          variant="danger"
+          size="lg"
+          full
+          :loading="signingOut"
+          @click="signOutAndDelete"
+        >
+          {{ $t('app.profile.unsent.confirm') }}
+        </VButton>
+      </div>
       <button
+        v-else
         type="button"
         class="profile__sign-out-button"
         :disabled="signingOut"
@@ -125,6 +153,18 @@ await ready;
 </template>
 
 <style scoped>
+.profile__unsent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  scroll-margin-bottom: 120px;
+}
+.profile__unsent-text {
+  margin: 0;
+  color: var(--fg);
+  text-align: center;
+}
 .profile {
   display: flex;
   flex-direction: column;

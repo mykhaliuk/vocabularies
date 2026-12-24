@@ -1,6 +1,7 @@
 // Keeps the words on the device true to the server (ADR-0024).
 import type {
   EntryDetailResponse,
+  EntrySpeakerView,
   FeedResponse,
 } from '~/server/utils/entry-view';
 import type { MeResponse } from '~/server/utils/auth';
@@ -10,6 +11,8 @@ const PAGE_LIMIT = 50;
 const PAGE_TIMEOUT_MS = 10_000;
 const MAX_ATTEMPTS = 3;
 const FULL_READ_AGE_MS = 5 * 60_000;
+
+export type KnownSpeaker = EntrySpeakerView & { id: string };
 
 type ReadKind = 'first' | 'all';
 type ReadOutcome = 'kept' | 'erased' | 'failed';
@@ -53,11 +56,22 @@ export const readNewestMoments = (limit: number) =>
 export const readKeptAccount = async (): Promise<KeptAccount | null> =>
   canShowKeptData() ? keptWords.readAccount() : null;
 
+export const readKeptSpeakers = async (): Promise<KnownSpeaker[]> => {
+  const kept = await readKeptFeed(Number.POSITIVE_INFINITY, null);
+  const byId = new Map<string, KnownSpeaker>();
+  for (const { sid, speaker } of kept?.words ?? []) {
+    if (sid && speaker && !byId.has(sid))
+      byId.set(sid, { id: sid, ...speaker });
+  }
+  return [...byId.values()];
+};
+
 export const fetchWord = async (
   id: string,
   options: { signal?: AbortSignal; retry?: number } = {},
 ): Promise<EntryDetailResponse> => {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    await waitForSending();
     const asked = await keptWords.readCopy();
     const answer = await $fetch<EntryDetailResponse>(
       `/api/entries/${encodeURIComponent(id)}`,
@@ -96,6 +110,7 @@ const readPage = async (
   isWholeRead: boolean,
 ): Promise<PageAnswer> => {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    await waitForSending();
     if (!canShowKeptData()) return { outcome: 'erased', nextCursor: null };
     const asked = await keptWords.readCopy();
     const page = await fetchPage(cursor);
@@ -109,10 +124,26 @@ const readPage = async (
   return { outcome: 'failed', nextCursor: null };
 };
 
-// plugins/session.client.ts recorded the refusal of the server by now. Not for
-// 'leaving': sign-out leads to another screen itself.
-const leaveWhenRefused = async () => {
+const closeWhenRefused = async () => {
   if (readDeviceSession() === 'out') await closePrivateScreen();
+};
+
+let isLeavingAfterForm = false;
+
+const leaveAfterForm = () => {
+  if (isLeavingAfterForm) return;
+  isLeavingAfterForm = true;
+  const stop = watch(useCompose().isOpen, (isOpen) => {
+    if (isOpen) return;
+    stop();
+    isLeavingAfterForm = false;
+    void closeWhenRefused();
+  });
+};
+
+export const leaveAfterRefusal = async () => {
+  if (useCompose().isOpen.value) leaveAfterForm();
+  else await closeWhenRefused();
 };
 
 let lastFullReadAt = 0;
@@ -130,7 +161,7 @@ const readPages = async (kind: ReadKind): Promise<ReadOutcome> => {
     do {
       const answer: PageAnswer = await readPage(cursor, isWholeRead);
       if (answer.outcome !== 'kept') {
-        await leaveWhenRefused();
+        await leaveAfterRefusal();
         return answer.outcome;
       }
       hasFirstPage = true;
@@ -140,7 +171,7 @@ const readPages = async (kind: ReadKind): Promise<ReadOutcome> => {
     return 'kept';
   } catch (error) {
     console.error('[words] read failed', error);
-    await leaveWhenRefused();
+    await leaveAfterRefusal();
     return 'failed';
   }
 };
@@ -196,7 +227,7 @@ export const readWordsAfter = async (last: WordKey) => {
     if (outcome !== 'kept') throw new Error(`the page was ${outcome}`);
     return { isEnd: nextCursor === null };
   } catch (error) {
-    await leaveWhenRefused();
+    await leaveAfterRefusal();
     throw error;
   }
 };
@@ -232,6 +263,7 @@ export const useWordSync = () => {
 
   onMounted(async () => {
     shells += 1;
+    startSending();
     window.addEventListener('online', readWhenOnline);
     document.addEventListener('visibilitychange', readWhenVisible);
     if (accountFromServer) {
@@ -301,11 +333,15 @@ const readAgainAfterErase = () => {
 
 export const keepAccount = async (account: KeptAccount, epoch: string) => {
   if (!canShowKeptData()) return;
-  if ((await keptWords.writeAccount(account, epoch)) !== 'other') return;
+  const outcome = await keptWords.writeAccount(account, epoch);
+  if (outcome === 'kept') void sendWaitingWords();
+  if (outcome !== 'other') return;
   await purgePrivateData(oweErase());
   clearPrivateMemory();
   const { epoch: nextEpoch } = await keptWords.readCopy();
-  if (canShowKeptData()) await keptWords.writeAccount(account, nextEpoch);
+  if (!canShowKeptData()) return;
+  await keptWords.writeAccount(account, nextEpoch);
+  void sendWaitingWords();
 };
 
 export const forgetWordsInMemory = () => keptWords.forgetMemory();

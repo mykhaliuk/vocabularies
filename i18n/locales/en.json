@@ -40,7 +40,8 @@
       "tokenInvalid": "That link is no longer valid. We'll send a fresh one.",
       "tokenExpired": "That link expired. Ask for a new one and you're in.",
       "signinFailed": "Something got tangled signing you in. Try again.",
-      "tooMany": "Too many attempts from your network. Wait a moment and try again."
+      "tooMany": "Too many attempts from your network. Wait a moment and try again.",
+      "wordsLeft": "You are signed out, but the words that were not sent are still on this device."
     },
     "confirm": {
       "title": "One more step",
@@ -51,7 +52,8 @@
       "errorInvalid": "That code isn't right. Check the page that opened and try again.",
       "errorNotConfirmed": "That code didn't work. Make sure you've opened the link in your email and entered the code it shows — or ask for a new link below.",
       "errorGeneric": "Something went wrong. Try again in a moment."
-    }
+    },
+    "wordsWait": "Words on this device wait to be sent. Sign in to send them."
   },
   "magicLink": {
     "errors": {
@@ -100,6 +102,12 @@
         "newborn": "newborn",
         "months": "{n} mo",
         "years": "{n} y"
+      },
+      "delivery": {
+        "waiting": "waiting to send",
+        "refused": "not sent",
+        "retry": "try again",
+        "delete": "delete"
       }
     },
     "entry": {
@@ -266,7 +274,12 @@
         "dark": "Dark"
       },
       "signOut": "Sign out",
-      "signingOut": "Signing out…"
+      "signingOut": "Signing out…",
+      "unsent": {
+        "question": "One word was not sent yet. If you sign out, it is deleted. | {count} words were not sent yet. If you sign out, they are deleted.",
+        "stay": "Stay",
+        "confirm": "Sign out and delete"
+      }
     }
   },
   "offline": {

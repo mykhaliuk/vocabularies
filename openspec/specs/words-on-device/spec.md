@@ -97,7 +97,8 @@ it. An answer from before a change that the person made MUST NOT undo that chang
 
 The app SHALL show kept data only while this device has a session. The end of the
 session SHALL remove all kept data from the device, with or without a network. The
-app MUST NOT show the kept data of one person to another person.
+app MUST NOT show the kept data of one person to another person. Words that the
+server does not have yet have their own rules, in `words-waiting-to-send`.
 
 #### Scenario: Sign-out while words are copied
 

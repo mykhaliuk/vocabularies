@@ -1,4 +1,6 @@
 import { clickUntil, expect, openCompose, test } from './fixtures';
+import { TONE } from './moments';
+import { HAS_BUCKET } from './unreliable-server';
 import type { Page } from '@playwright/test';
 
 // The dismiss half of VKB-154. The upload phases need MinIO and are covered by
@@ -9,6 +11,9 @@ import type { Page } from '@playwright/test';
 const write = async (page: Page, word: string) => {
   await page.locator('#compose-word').fill(word);
 };
+
+const attachVoice = (page: Page) =>
+  page.locator('.compose input[type="file"]').setInputFiles(TONE);
 
 const confirmSheet = (page: Page) => page.locator('.discard--open');
 
@@ -164,10 +169,8 @@ test.describe('dismissing the compose sheet (authed)', () => {
   });
 });
 
-// The entry POST is the only irreversible step, so a cancel that lands while
-// it is in flight is the case worth proving end to end: the client cannot roll
-// the server back, it can only delete what the server already made.
-test.describe('cancelling while the word is being created', () => {
+test.describe('cancelling while a word with a recording is being created', () => {
+  test.skip(!HAS_BUCKET, 'needs the local bucket');
   // page.route cannot see a request the service worker owns, and sw.js claims
   // every same-origin /api/* (service-worker/sw.js).
   test.use({ serviceWorkers: 'block' });
@@ -191,6 +194,7 @@ test.describe('cancelling while the word is being created', () => {
 
     await openCompose(authedPage);
     await write(authedPage, 'bapple');
+    await attachVoice(authedPage);
     await keepUntilSaving(authedPage);
 
     await cancelUntilAsked(authedPage);
@@ -226,6 +230,7 @@ test.describe('cancelling while the word is being created', () => {
 
     await openCompose(authedPage);
     await write(authedPage, 'landed-under-the-question');
+    await attachVoice(authedPage);
     await keepUntilSaving(authedPage);
     await cancelUntilAsked(authedPage);
 

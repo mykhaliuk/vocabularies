@@ -1,6 +1,6 @@
 # ADR-0026: new words wait on the device until the server has them
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-24
 - Refs: VKB-127, VKB-134, `openspec/changes/add-words-offline/`; follows ADR-0023
   (D4, D5, D6) and limits ADR-0024

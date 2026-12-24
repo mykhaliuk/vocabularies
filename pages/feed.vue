@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CircleAlert, Loader2, RotateCcw } from 'lucide-vue-next';
 import type { FeedEntryView, FeedResponse } from '~/server/utils/entry-view';
+import type { UnsentWord } from '~/utils/outbox-store';
 
 definePageMeta({ layout: 'app', middleware: 'auth' });
 
@@ -82,19 +83,79 @@ watch(wordsVersion, () => {
 
 const { removedIds } = useEntryRemoval();
 const visibleEntries = computed(() =>
-  entries.value.filter((entry) => !removedIds.value.includes(entry.id)),
+  entries.value.filter(
+    ({ id }) =>
+      !removedIds.value.includes(id) && !discardedIds.value.includes(id),
+  ),
 );
+
+const hasMounted = ref(false);
+onMounted(() => {
+  hasMounted.value = true;
+});
+
+const pendingWords = computed(() => {
+  if (!hasMounted.value) return [];
+  const known = new Set(entries.value.map(({ id }) => id));
+  return waitingWords.value.filter(
+    ({ id }) => !known.has(id) && !removedIds.value.includes(id),
+  );
+});
+
+const toCard = (word: UnsentWord): FeedEntryView => ({
+  id: word.id,
+  word: word.word,
+  gloss: word.gloss,
+  speaker: word.speaker,
+  sid: word.sid,
+  saidAt: word.saidAt,
+  story: word.story,
+  collection: null,
+  createdAt: word.keptAt,
+  updatedAt: word.keptAt,
+  media: null,
+});
+
+const cards = computed(() => [
+  ...pendingWords.value.map((word) => ({
+    entry: toCard(word),
+    delivery: word.state,
+  })),
+  ...visibleEntries.value.map((entry) => ({ entry, delivery: null })),
+]);
+
+const wordToDelete = ref<FeedEntryView | null>(null);
+const isDeleting = ref(false);
+const hasDeleteFailed = ref(false);
+
+const closeQuestion = () => {
+  wordToDelete.value = null;
+  hasDeleteFailed.value = false;
+};
+
+const deleteWaiting = async () => {
+  if (wordToDelete.value === null || isDeleting.value) return;
+  const { id } = wordToDelete.value;
+  isDeleting.value = true;
+  hasDeleteFailed.value = false;
+  const outcome = await requestDeletion(id);
+  isDeleting.value = false;
+  if (outcome === 'failed') {
+    hasDeleteFailed.value = true;
+    return;
+  }
+  closeQuestion();
+  await leaveAfterRefusal();
+};
 
 const hasReachedEnd = ref(false);
 const canLoadMore = computed(
   () => hasMore.value || (!isComplete.value && !hasReachedEnd.value),
 );
-const isEmpty = computed(
-  () => visibleEntries.value.length === 0 && !canLoadMore.value,
-);
+const isEmpty = computed(() => cards.value.length === 0 && !canLoadMore.value);
 const hasLoadError = computed(
   () =>
-    visibleEntries.value.length === 0 &&
+    cards.value.length === 0 &&
     canLoadMore.value &&
     (wordsReading.value === 'failed' ||
       (hasServerFailed && wordsReading.value === 'idle')),
@@ -109,7 +170,11 @@ const loadMoreFailed = ref(false);
 
 const loadMore = async () => {
   const last = entries.value.at(-1);
-  if (!last || loadingMore.value) return;
+  if (loadingMore.value) return;
+  if (!last) {
+    await readAllWords();
+    return;
+  }
   loadingMore.value = true;
   loadMoreFailed.value = false;
   const shownCount = entries.value.length;
@@ -222,7 +287,7 @@ onUnmounted(() => {
     <FeedEmptyState v-else-if="isEmpty" />
 
     <div
-      v-else-if="visibleEntries.length === 0 && hasLooked"
+      v-else-if="cards.length === 0 && hasLooked"
       class="feed__state"
       role="status"
     >
@@ -235,10 +300,15 @@ onUnmounted(() => {
       <p class="feed__state-msg">{{ $t('app.feed.loading') }}</p>
     </div>
 
-    <div v-else-if="visibleEntries.length > 0" class="feed__list">
-      <template v-for="(entry, index) in visibleEntries" :key="entry.id">
+    <div v-else-if="cards.length > 0" class="feed__list">
+      <template v-for="(card, index) in cards" :key="card.entry.id">
         <div v-if="index > 0" class="feed__divider" aria-hidden="true" />
-        <FeedEntryCard :entry="entry" />
+        <FeedEntryCard
+          :entry="card.entry"
+          :delivery="card.delivery"
+          @retry="retryWaitingWord(card.entry.id)"
+          @remove="wordToDelete = card.entry"
+        />
       </template>
 
       <div class="feed__divider" aria-hidden="true" />
@@ -261,6 +331,16 @@ onUnmounted(() => {
         </p>
       </div>
     </div>
+
+    <EntryDeleteSheet
+      :open="wordToDelete !== null"
+      :word="wordToDelete?.word ?? ''"
+      :has-story="Boolean(wordToDelete?.story)"
+      :busy="isDeleting"
+      :failed="hasDeleteFailed"
+      @confirm="deleteWaiting"
+      @cancel="closeQuestion"
+    />
   </div>
 </template>
 

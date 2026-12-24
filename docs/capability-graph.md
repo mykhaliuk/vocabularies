@@ -21,8 +21,8 @@ None — every route has a caller and every call resolves.
 | `GET /api/cron/ratelimit-probe` | _none — invoked by Vercel Cron (vercel.json), never by a client_ | _inline_ |
 | `GET /api/dev/error` | _none — called by hand to check Sentry on dev_ | _inline_ |
 | `GET /api/entries` | `composables/useWords.ts`<br>`pages/feed.vue` | `entries.getFeedPage` |
-| `POST /api/entries` | `composables/useMediaUpload.ts` | `entries.createEntry` |
-| `DELETE /api/entries/:id` | `composables/useMediaUpload.ts`<br>`pages/entries/[id].vue` | `entries.deleteOwnEntry` |
+| `POST /api/entries` | `composables/useMediaUpload.ts`<br>`composables/useWaitingWords.ts` | `entries.createEntry` |
+| `DELETE /api/entries/:id` | `composables/useWaitingWords.ts` | `entries.deleteOwnEntry` |
 | `GET /api/entries/:id` | `composables/useEntryPlayback.ts`<br>`composables/useWords.ts`<br>`pages/entries/[id].vue` | `entries.getOwnEntry` |
 | `PATCH /api/entries/:id` | `components/compose/Sheet.vue`<br>`pages/entries/[id].vue` | `entries.updateOwnEntry` |
 | `DELETE /api/entries/:id/media` | `components/compose/Sheet.vue` | `entries.removeEntryMedia` |
@@ -94,6 +94,8 @@ placeholder awaiting its ticket.
 - `pages/uk.vue`
 - `shared/app-screens.ts`
 - `shared/display-name.ts`
+- `shared/entry-limits.ts`
+- `shared/entry-owner.ts`
 - `shared/landing-locales.ts`
 - `shared/magic-link.ts`
 - `shared/media-types.ts`
@@ -164,6 +166,7 @@ flowchart LR
     c_composables_useProfile_ts["composables/useProfile.ts"]
     c_composables_useSession_ts["composables/useSession.ts"]
     c_composables_useSigninPoll_ts["composables/useSigninPoll.ts"]
+    c_composables_useWaitingWords_ts["composables/useWaitingWords.ts"]
     c_composables_useWords_ts["composables/useWords.ts"]
     c_middleware_auth_ts["middleware/auth.ts"]
     c_pages_dev_media_spike_vue["pages/dev/media-spike.vue"]
@@ -257,9 +260,9 @@ flowchart LR
   c_pages_feed_vue --> r_GET__api_entries
   r_GET__api_entries --> o_entries_getFeedPage
   c_composables_useMediaUpload_ts --> r_POST__api_entries
+  c_composables_useWaitingWords_ts --> r_POST__api_entries
   r_POST__api_entries --> o_entries_createEntry
-  c_composables_useMediaUpload_ts --> r_DELETE__api_entries__id
-  c_pages_entries__id__vue --> r_DELETE__api_entries__id
+  c_composables_useWaitingWords_ts --> r_DELETE__api_entries__id
   r_DELETE__api_entries__id --> o_entries_deleteOwnEntry
   c_composables_useEntryPlayback_ts --> r_GET__api_entries__id
   c_composables_useWords_ts --> r_GET__api_entries__id

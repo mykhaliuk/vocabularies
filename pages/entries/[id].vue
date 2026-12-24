@@ -321,12 +321,6 @@ const candidateAge = computed(() =>
     : undefined,
 );
 
-const toIsoDay = (date: Date) => {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-};
-
 // The date the screen is trying to land, which is not the entry's own
 // saidAt until the answer comes back — a pick is compared against this, so
 // picking a date and picking it straight back still sends the second one.
@@ -342,7 +336,7 @@ let isSaving = false;
 const openDateEditor = async () => {
   candidateSaidAt.value = requestedSaidAt || entry.value?.saidAt || '';
   requestedSaidAt = candidateSaidAt.value;
-  maxSaidAt.value = toIsoDay(new Date());
+  maxSaidAt.value = toLocalDay(new Date());
   hasDateError.value = false;
   isEditingDate.value = true;
   await nextTick();
@@ -434,39 +428,11 @@ const pickDate = async () => {
 const isStoryOpen = ref(true);
 
 const router = useRouter();
-const { notifyRemoved } = useEntryRemoval();
 
 const actionsMenu = ref<{ focusTrigger: () => void } | null>(null);
 const isConfirmOpen = ref(false);
 const isDeleting = ref(false);
 const hasDeleteError = ref(false);
-
-const ALREADY_GONE = 404;
-
-type DeleteOutcome = 'deleted' | 'signed-out' | 'failed';
-
-const requestDelete = async (): Promise<DeleteOutcome> => {
-  try {
-    await keepWordChange(
-      () =>
-        $fetch(`/api/entries/${encodeURIComponent(entryId)}`, {
-          method: 'DELETE',
-          credentials: 'include',
-        }),
-      (store, _answer, epoch) => store.removeWord(entryId, epoch),
-    );
-    return 'deleted';
-  } catch (error) {
-    const status = (error as { statusCode?: number }).statusCode;
-    if (status === UNAUTHORIZED) return 'signed-out';
-    if (status === ALREADY_GONE) {
-      await forgetWord(entryId);
-      return 'deleted';
-    }
-    console.error('[entry] delete failed', error);
-    return 'failed';
-  }
-};
 
 const leaveTheDeletedWord = () => leaveToFeed(router, navigateTo);
 
@@ -475,7 +441,7 @@ const confirmDelete = async () => {
   isDeleting.value = true;
   hasDeleteError.value = false;
 
-  const outcome = await requestDelete();
+  const outcome = await requestDeletion(entryId);
 
   if (outcome === 'signed-out') {
     try {
@@ -493,7 +459,6 @@ const confirmDelete = async () => {
     return;
   }
 
-  notifyRemoved(entryId);
   try {
     await leaveTheDeletedWord();
   } catch (error) {

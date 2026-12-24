@@ -150,8 +150,8 @@ link, because the screen of the word asks the server for an id that it does not 
 
 Deletion always goes through 'discarded', then the sender. There is no short way for "never sent": a try starts
 milliseconds after "Keep", so this state almost never exists. The word goes from the copy as well. When the screen of a word deletes a word that still has an outbox
-item, it marks the item and makes no request of its own: the deletion is accepted, and the sender finishes it. Without an item, nothing changes
-there.
+item, it marks the item and makes no request of its own: the deletion is accepted, and the sender finishes it. Without an item, the
+server is asked. The feed and the form use the same operation, because another tab can have sent the word meanwhile.
 
 ### 8. The end of a session
 

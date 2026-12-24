@@ -15,12 +15,14 @@ import type { SpeakerRow } from './speakers';
 export type EntryRow = InferSelectModel<typeof entries>;
 
 export interface EntryInput {
+  id: string | null;
   word: string;
   gloss: string | null;
   // Attribution is by speaker id (VKB-97); free text is gone. Null means
   // the word is the user's own — rendered as "You", never stored.
   sid: string | null;
   story: string | null;
+  saidAt: string | null;
   collection: string | null;
 }
 
@@ -48,18 +50,37 @@ const pendingMediaJoin = () =>
     isNotNull(pendingMedia.confirmedAt),
   );
 
+const findCreatedEntry = async (
+  ownerId: string,
+  id: string,
+): Promise<EntryWithMedia | null> => {
+  const [row] = await useDb()
+    .select({ ownerId: entries.ownerId })
+    .from(entries)
+    .where(eq(entries.id, id))
+    .limit(1);
+  if (!row) return null;
+  if (row.ownerId !== ownerId) {
+    throw new DomainError(DOMAIN_ERROR_CODES.entryIdTaken, 'id is taken');
+  }
+  return getOwnEntry(ownerId, id);
+};
+
 export const createEntry = async (
   user: AuthUser,
   input: EntryInput,
   mediaInput: UploadSlotInput | null,
 ): Promise<CreatedEntry> => {
   const db = useDb();
-  // Ownership gate + denormalised snapshot in one read: the entry keeps the
-  // speaker's name/tone so a later removal still renders a name.
+  const { id } = input;
+  const created = id ? await findCreatedEntry(user.id, id) : null;
+  if (created) return { ...created, upload: null };
+
   const speaker = input.sid ? await getOwnSpeaker(user.id, input.sid) : null;
   const [entry] = await db
     .insert(entries)
     .values({
+      id: id ?? undefined,
       ownerId: user.id,
       word: input.word,
       gloss: input.gloss,
@@ -67,10 +88,19 @@ export const createEntry = async (
       speaker: speaker ? speaker.name : null,
       tone: speaker ? speaker.tone : null,
       story: input.story,
+      saidAt: input.saidAt ?? undefined,
       collection: input.collection,
     })
+    .onConflictDoNothing({ target: entries.id })
     .returning();
-  if (!entry) throw new Error('[domain.entries] insert returned no row');
+  if (!entry) {
+    const repeated = id ? await findCreatedEntry(user.id, id) : null;
+    if (repeated) return { ...repeated, upload: null };
+    throw new DomainError(
+      DOMAIN_ERROR_CODES.entryRemovedMeanwhile,
+      'the word was removed meanwhile',
+    );
+  }
 
   if (!mediaInput) return { entry, speaker, media: null, upload: null };
 

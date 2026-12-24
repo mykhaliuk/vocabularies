@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { ref } from 'vue';
+import type { WordDraft } from '~/utils/outbox-store';
 import {
   useMediaUpload,
   type ComposeInput,
@@ -160,9 +161,6 @@ globals.XMLHttpRequest = FakeXhr;
 
 // What each accepted answer tells the store of the device.
 const kept: string[] = [];
-globals.useEntryRemoval = () => ({
-  notifyRemoved: (id: string) => kept.push(`hide ${id}`),
-});
 globals.keepWordChange = async (
   send: () => Promise<unknown>,
   keep: (store: unknown, answer: unknown, epoch: string) => unknown,
@@ -170,11 +168,30 @@ globals.keepWordChange = async (
   const answer = await send();
   const store = {
     addWord: ({ id }: { id: string }) => kept.push(`add ${id}`),
-    removeWord: (id: string) => kept.push(`remove ${id}`),
     noteChange: () => kept.push('note'),
   };
   keep(store, answer, 'epoch');
   return answer;
+};
+
+const drafts: WordDraft[] = [];
+const authors: unknown[] = [];
+const waiting = new Set<string>();
+let keepFailure: Error | null = null;
+let onKeep = () => {};
+globals.toLocalDay = () => '2026-01-02';
+globals.identifyAuthor = async () => 'the author at the opening';
+globals.keepNewWord = async (draft: WordDraft, author: unknown) => {
+  drafts.push(draft);
+  authors.push(author);
+  onKeep();
+  if (keepFailure) throw keepFailure;
+  waiting.add(draft.id);
+};
+globals.requestDeletion = async (id: string) => {
+  if (waiting.delete(id)) return 'deleted';
+  await fakeFetch(`/api/entries/${id}`, { method: 'DELETE' });
+  return 'deleted';
 };
 
 const audioFile = () =>
@@ -184,12 +201,18 @@ const composeInput = (overrides: Partial<ComposeInput> = {}): ComposeInput => ({
   word: 'bapple',
   gloss: 'apple',
   sid: undefined,
+  speaker: null,
   story: 'said at breakfast',
   file: null,
   ...overrides,
 });
 
 beforeEach(() => {
+  drafts.length = 0;
+  authors.length = 0;
+  waiting.clear();
+  keepFailure = null;
+  onKeep = () => {};
   requests.length = 0;
   kept.length = 0;
   phaseTrail.length = 0;
@@ -201,6 +224,95 @@ beforeEach(() => {
   watched = null;
   uploadStatus = 200;
   contentTypeSent = '';
+});
+
+describe('a word without media', () => {
+  const NEW = { entryId: undefined };
+
+  test('is kept trimmed, with its day and without a request', async () => {
+    const upload = useMediaUpload();
+    upload.startDraft();
+    const speaker = { name: 'Mira', tone: null, rel: null, birthday: null };
+
+    const result = await upload.submit(
+      composeInput({
+        word: '  bapple  ',
+        gloss: '   ',
+        story: ' s ',
+        sid: OTHER_ENTRY_ID,
+        speaker,
+      }),
+      NEW,
+    );
+
+    const id = drafts[0]?.id ?? '';
+    expect(drafts).toEqual([
+      {
+        id,
+        word: 'bapple',
+        gloss: null,
+        story: 's',
+        sid: OTHER_ENTRY_ID,
+        speaker,
+        saidAt: '2026-01-02',
+      },
+    ]);
+    expect(authors).toEqual(['the author at the opening']);
+    expect(result).toEqual({ entryId: id });
+    expect(sequence()).toEqual([]);
+  });
+
+  test('keeps its id for a second try, and gets a new one with a new text', async () => {
+    const upload = useMediaUpload();
+    upload.startDraft();
+    keepFailure = new Error('no storage and no network');
+
+    expect(await upload.submit(composeInput(), NEW)).toBeNull();
+    expect(upload.phase.value).toBe('error');
+    await upload.submit(composeInput(), NEW);
+    await upload.submit(composeInput({ word: 'bopple' }), NEW);
+
+    const [first, second, changed] = drafts.map(({ id }) => id);
+    expect(second).toBe(first);
+    expect(changed).not.toBe(first);
+  });
+
+  test('gets a new id with each opening of the form', async () => {
+    const upload = useMediaUpload();
+    upload.startDraft();
+
+    await upload.submit(composeInput(), NEW);
+    upload.reset();
+    upload.startDraft();
+    await upload.submit(composeInput(), NEW);
+
+    expect(new Set(drafts.map(({ id }) => id)).size).toBe(2);
+  });
+
+  test('is thrown away when the form was cancelled during the write', async () => {
+    const upload = useMediaUpload();
+    upload.startDraft();
+    onKeep = () => upload.cancel();
+
+    expect(await upload.submit(composeInput(), NEW)).toBeNull();
+    await tick();
+
+    expect(waiting.size).toBe(0);
+    expect(sequence()).toEqual([]);
+  });
+
+  test('stays one word when the file is removed after a failed upload', async () => {
+    const upload = useMediaUpload();
+    upload.startDraft();
+    failing.add(UPLOAD_URL);
+    await upload.submit(composeInput({ file: audioFile() }), NEW);
+    upload.swap();
+
+    const result = await upload.submit(composeInput(), NEW);
+
+    expect(result).toEqual({ entryId: ENTRY_ID });
+    expect(drafts).toEqual([]);
+  });
 });
 
 describe('create path', () => {
@@ -265,39 +377,6 @@ describe('create path', () => {
     expect(upload.progress.value).toBe(50);
   });
 
-  test('trims the text fields and drops the blank ones', async () => {
-    const upload = useMediaUpload();
-
-    await upload.submit(
-      composeInput({ word: '  bapple  ', gloss: '   ', story: '  ' }),
-      { entryId: undefined },
-    );
-
-    expect(bodyOf('/api/entries')).toStrictEqual({
-      word: 'bapple',
-      gloss: undefined,
-      sid: undefined,
-      story: undefined,
-      media: undefined,
-    });
-  });
-
-  test('passes the chosen speaker through as sid', async () => {
-    const upload = useMediaUpload();
-
-    await upload.submit(composeInput({ sid: OTHER_ENTRY_ID }), {
-      entryId: undefined,
-    });
-
-    expect(bodyOf('/api/entries')).toStrictEqual({
-      word: 'bapple',
-      gloss: 'apple',
-      sid: OTHER_ENTRY_ID,
-      story: 'said at breakfast',
-      media: undefined,
-    });
-  });
-
   test('surfaces a failed upload without confirming', async () => {
     const upload = useMediaUpload();
     failing.add(UPLOAD_URL);
@@ -310,15 +389,6 @@ describe('create path', () => {
     expect(upload.phase.value).toBe('error');
     expect(upload.errorMessage.value).toBe('The upload did not finish.');
     expect(sequence()).not.toContain('POST /api/media/confirm');
-  });
-
-  test('creates the entry alone when no file is attached', async () => {
-    const upload = useMediaUpload();
-
-    const result = await upload.submit(composeInput(), { entryId: undefined });
-
-    expect(result).toEqual({ entryId: ENTRY_ID });
-    expect(sequence()).toEqual(['POST /api/entries']);
   });
 
   test('reports a failed create and posts nothing further', async () => {
@@ -506,11 +576,7 @@ describe('cancelling is a discard', () => {
       `DELETE ${deleteUrl}`,
     ]);
     await tick();
-    expect(kept).toEqual([
-      `add ${ENTRY_ID}`,
-      `remove ${ENTRY_ID}`,
-      `hide ${ENTRY_ID}`,
-    ]);
+    expect(kept).toEqual([`add ${ENTRY_ID}`]);
     expect(upload.phase.value).toBe('idle');
   });
 

@@ -1,7 +1,14 @@
-import { expect, settleHydration, signIn, test as base } from './fixtures';
+import {
+  expect,
+  findMagicLink,
+  serverLogSize,
+  settleHydration,
+  signIn,
+  test as base,
+} from './fixtures';
 import { APP_ORIGIN, startUnreliableServer } from './unreliable-server';
 import type { UnreliableServer } from './unreliable-server';
-import type { Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 
 export const RAW_KEY = /\b(?:app|login|magicLink|offline)\.[a-z]\w*/;
 export const SLOWER_THAN_THE_LIMIT_MS = 6000;
@@ -107,6 +114,46 @@ export const statusWithCookie = async (cookie: string) => {
     headers: { cookie },
   });
   return answer.status;
+};
+
+export const cards = (page: Page) => page.locator('.entry__word');
+export const launchOffline = async (
+  page: Page,
+  server: { goDown: () => void },
+) => {
+  server.goDown();
+  await launchFromHomeScreen(page);
+  await expectApp(page, /\/feed$/);
+};
+
+export const announce = (page: Page, name: 'online') =>
+  page.evaluate((event) => window.dispatchEvent(new Event(event)), name);
+
+export const openNewLink = async (page: Page, email: string) => {
+  const offset = await serverLogSize();
+  await page.request.post('/api/auth/magic-link', { data: { email } });
+  const link = new URL(await findMagicLink(email, offset));
+  await page.goto(`${link.pathname}${link.search}`);
+  await expect(page).toHaveURL(/\/feed$/);
+};
+
+export const signInByCode = async (
+  page: Page,
+  browser: Browser,
+  server: UnreliableServer,
+  email: string,
+) => {
+  const offset = await serverLogSize();
+  await askForLink(page, email);
+  const link = new URL(await findMagicLink(email, offset));
+  const context = await browser.newContext({ baseURL: server.origin });
+  const mailbox = await context.newPage();
+  await mailbox.goto(`${link.pathname}${link.search}`);
+  const code = await mailbox.getByRole('status').innerText();
+  await context.close();
+  await page.getByLabel('Confirmation code').fill(code.trim());
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expectApp(page, /\/feed$/);
 };
 
 export type { UnreliableServer };

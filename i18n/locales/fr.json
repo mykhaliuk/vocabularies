@@ -40,7 +40,8 @@
       "tokenInvalid": "Ce lien n'est plus valide. Nous allons vous en envoyer un nouveau.",
       "tokenExpired": "Ce lien a expiré. Demandez-en un nouveau, et vous y êtes.",
       "signinFailed": "Un problème est survenu lors de la connexion. Réessayez.",
-      "tooMany": "Trop de tentatives depuis votre réseau. Patientez un instant et réessayez."
+      "tooMany": "Trop de tentatives depuis votre réseau. Patientez un instant et réessayez.",
+      "wordsLeft": "Vous êtes déconnecté, mais les mots non envoyés sont toujours sur cet appareil."
     },
     "confirm": {
       "title": "Encore une étape",
@@ -51,7 +52,8 @@
       "errorInvalid": "Ce code est incorrect. Vérifiez la page ouverte et réessayez.",
       "errorNotConfirmed": "Ce code n'a pas fonctionné. Vérifiez que vous avez ouvert le lien dans votre e-mail et saisi le code qu'il affiche — ou demandez un nouveau lien ci-dessous.",
       "errorGeneric": "Un problème est survenu. Réessayez dans un instant."
-    }
+    },
+    "wordsWait": "Des mots attendent d'être envoyés sur cet appareil. Connectez-vous pour les envoyer."
   },
   "magicLink": {
     "errors": {
@@ -100,6 +102,12 @@
         "newborn": "nouveau-né",
         "months": "{n} mois",
         "years": "{n} ans"
+      },
+      "delivery": {
+        "waiting": "en attente d'envoi",
+        "refused": "pas envoyé",
+        "retry": "réessayer",
+        "delete": "supprimer"
       }
     },
     "entry": {
@@ -266,7 +274,12 @@
         "dark": "Sombre"
       },
       "signOut": "Se déconnecter",
-      "signingOut": "Déconnexion…"
+      "signingOut": "Déconnexion…",
+      "unsent": {
+        "question": "Un mot n'est pas encore envoyé. Si vous vous déconnectez, il sera supprimé. | {count} mots ne sont pas encore envoyés. Si vous vous déconnectez, ils seront supprimés.",
+        "stay": "Rester",
+        "confirm": "Se déconnecter et supprimer"
+      }
     }
   },
   "offline": {

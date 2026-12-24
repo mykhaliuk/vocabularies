@@ -19,6 +19,10 @@ crystallizes during planning, add it here in the same PR.
   thrown away at any moment: the server holds the words themselves.
 - **full read** — one unbroken read of all the words from the server, newest to
   oldest. After it the kept words are complete.
+- **waiting word** — a new word that the server does not have yet. The device holds
+  its only copy, so the end of a session hides it and does not delete it.
+- **outbox** — the place on the device for waiting words and for deletions that the
+  server does not know yet. It is separate from the kept words.
 - **kept moments** — the recordings of the newest words on the person's device, as
   files that play without a network. They live as long as the kept words.
 - **collection** — a named group of words curated by a user.
