@@ -28,7 +28,7 @@ const openSettingsWithWordInMemory = async (page: Page) => {
   await settleHydration(page);
   await page.getByRole('link', { name: 'Profile' }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Edit name' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add my name' })).toBeVisible();
   expect(await wordsInMemory(page)).toBe(1);
   await seedPrivateCaches(page);
 };

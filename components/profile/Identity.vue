@@ -18,7 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{ photoFailed: [] }>();
 const { t } = useI18n();
 
-const shownName = computed(
+const avatarName = computed(
   () => props.profile.displayName ?? props.profile.email,
 );
 
@@ -89,7 +89,7 @@ const pickPhoto = async (event: Event) => {
         @error="emit('photoFailed')"
       />
       <span v-else-if="isPhotoPending" class="identity__image" />
-      <VAvatar v-else :name="shownName" tone="rose" :size="88" />
+      <VAvatar v-else :name="avatarName" tone="rose" :size="88" />
       <span class="identity__badge" aria-hidden="true">
         <Loader2 v-if="uploadingPhoto" class="identity__spinner" :size="16" />
         <Camera v-else :size="16" />
@@ -109,6 +109,8 @@ const pickPhoto = async (event: Event) => {
     <p v-if="photoError" class="identity__error" role="alert">
       {{ photoError }}
     </p>
+
+    <p class="identity__email">{{ profile.email }}</p>
 
     <form v-if="isEditing" class="identity__form" @submit.prevent="submitName">
       <input
@@ -145,23 +147,28 @@ const pickPhoto = async (event: Event) => {
         </VButton>
       </div>
     </form>
-    <template v-else>
-      <div class="identity__name-row">
-        <h1 class="identity__name">{{ shownName }}</h1>
-        <button
-          ref="editButton"
-          type="button"
-          class="identity__edit"
-          :aria-label="t('app.profile.name.edit')"
-          @click="startEditing"
-        >
-          <Pencil :size="18" aria-hidden="true" />
-        </button>
-      </div>
-      <p v-if="profile.displayName" class="identity__email">
-        {{ profile.email }}
-      </p>
-    </template>
+    <div v-else-if="profile.displayName" class="identity__name-row">
+      <h1 class="identity__name">{{ profile.displayName }}</h1>
+      <button
+        ref="editButton"
+        type="button"
+        class="identity__edit"
+        :aria-label="t('app.profile.name.edit')"
+        @click="startEditing"
+      >
+        <Pencil :size="18" aria-hidden="true" />
+      </button>
+    </div>
+    <h1 v-else class="identity__name">
+      <button
+        ref="editButton"
+        type="button"
+        class="identity__add-name"
+        @click="startEditing"
+      >
+        {{ t('app.profile.name.add') }}
+      </button>
+    </h1>
   </section>
 </template>
 
@@ -238,7 +245,6 @@ const pickPhoto = async (event: Event) => {
   color: var(--danger);
 }
 
-/* The pencil hangs off the name, so the name itself stays centred. */
 .identity__name-row {
   display: flex;
   align-items: center;
@@ -271,6 +277,19 @@ const pickPhoto = async (event: Event) => {
   cursor: pointer;
 }
 
+.identity__add-name {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.identity__add-name:focus-visible,
 .identity__edit:focus-visible {
   outline: 2px solid var(--primary);
 }

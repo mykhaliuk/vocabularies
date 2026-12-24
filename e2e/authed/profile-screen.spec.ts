@@ -22,8 +22,11 @@ const answerJson = (status: number) => (route: Route) =>
 
 const group = (page: Page, name: string) => page.getByRole('group', { name });
 
+const nameButton = (page: Page) =>
+  page.getByRole('button', { name: 'Add my name' });
+
 const saveName = async (page: Page, name: string) => {
-  await page.getByRole('button', { name: 'Edit name' }).click();
+  await nameButton(page).click();
   await page.getByRole('textbox', { name: 'Name' }).fill(name);
   await page.getByRole('button', { name: 'Save' }).click();
 };
@@ -46,8 +49,9 @@ test('a full load already shows whose account it is', async ({
 
   await serverRendered.goto('/profile');
 
+  await expect(serverRendered.getByText(email)).toBeVisible();
   await expect(serverRendered.getByRole('heading', { level: 1 })).toHaveText(
-    email,
+    'Add my name',
   );
   await withoutScripts.close();
 });
@@ -55,26 +59,34 @@ test('a full load already shows whose account it is', async ({
 test('the name can be changed and survives a reload', async ({ page }) => {
   const email = await signIn(page);
   await openProfileByTap(page);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(email);
-
-  await saveName(page, 'Калабуня');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Add my name',
+  );
+  await expect(page.getByText(email)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit name' })).toHaveCount(0);
+  await nameButton(page).click();
+  await expect(page.getByText(email)).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(nameButton(page)).toBeFocused();
+  await nameButton(page).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Калабуня');
+  await page.getByRole('button', { name: 'Save' }).click();
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Калабуня');
   await expect(page.getByText(email)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit name' })).toBeFocused();
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Калабуня');
 });
 
 test('a name that does not save stays in the field', async ({ authedPage }) => {
   await openProfileByTap(authedPage);
-  await expect(
-    authedPage.getByRole('button', { name: 'Edit name' }),
-  ).toBeVisible();
+  await expect(nameButton(authedPage)).toBeVisible();
   await authedPage.route('**/api/me', answerJson(500));
 
   await saveName(authedPage, 'Mira');
 
-  await expect(authedPage.getByText("Couldn't save your name")).toBeVisible();
+  await expect(authedPage.getByText("Couldn't save the name")).toBeVisible();
   await expect(authedPage.getByRole('textbox', { name: 'Name' })).toHaveValue(
     'Mira',
   );
@@ -158,7 +170,7 @@ test('the screen opens before its data and the settings already work', async ({
   await profileTab(authedPage).click();
 
   await expect(authedPage).toHaveURL(/\/profile$/);
-  const loading = authedPage.getByText('Loading your profile');
+  const loading = authedPage.getByText('Loading the profile');
   await expect(loading).toBeVisible();
   await group(authedPage, 'Theme')
     .getByRole('button', { name: 'Dark' })
@@ -168,9 +180,7 @@ test('the screen opens before its data and the settings already work', async ({
     'dark',
   );
   gate.resolve();
-  await expect(
-    authedPage.getByRole('button', { name: 'Edit name' }),
-  ).toBeVisible();
+  await expect(nameButton(authedPage)).toBeVisible();
   await expect(loading).toHaveCount(0);
 });
 
@@ -189,7 +199,7 @@ for (const [name, fail] of failures) {
     await profileTab(authedPage).click();
 
     await expect(
-      authedPage.getByText("couldn't load your profile"),
+      authedPage.getByText("The profile couldn't load"),
     ).toBeVisible();
     await expect(authedPage).toHaveURL(/\/profile$/);
     await group(authedPage, 'Theme')
@@ -205,9 +215,7 @@ for (const [name, fail] of failures) {
 
     await authedPage.unroute('**/api/me');
     await authedPage.getByRole('button', { name: 'Try again' }).click();
-    await expect(
-      authedPage.getByRole('button', { name: 'Edit name' }),
-    ).toBeVisible();
+    await expect(nameButton(authedPage)).toBeVisible();
   });
 }
 
@@ -224,7 +232,7 @@ test('a session that ended while it loaded goes to sign in without a claim', asy
     const seen = window as unknown as { claimSeen: boolean };
     seen.claimSeen = false;
     new MutationObserver(() => {
-      if (document.body.innerText.includes("couldn't load your profile")) {
+      if (document.body.innerText.includes("The profile couldn't load")) {
         seen.claimSeen = true;
       }
     }).observe(document.body, { childList: true, subtree: true });
@@ -244,9 +252,7 @@ test('a session that ended before a save goes to sign in', async ({
   authedPage,
 }) => {
   await openProfileByTap(authedPage);
-  await expect(
-    authedPage.getByRole('button', { name: 'Edit name' }),
-  ).toBeVisible();
+  await expect(nameButton(authedPage)).toBeVisible();
   await authedPage.route('**/api/me', answerJson(401));
 
   await saveName(authedPage, 'Mira');
@@ -258,9 +264,7 @@ test('an answer that arrives after the person left does not move them', async ({
   authedPage,
 }) => {
   await openProfileByTap(authedPage);
-  await expect(
-    authedPage.getByRole('button', { name: 'Edit name' }),
-  ).toBeVisible();
+  await expect(nameButton(authedPage)).toBeVisible();
   const gate = Promise.withResolvers<void>();
   await authedPage.route('**/api/me', async (route) => {
     await gate.promise;

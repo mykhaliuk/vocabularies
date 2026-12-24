@@ -238,21 +238,22 @@
     },
     "profile": {
       "pageTitle": "Profile · Vocabu",
-      "loading": "Loading your profile…",
-      "loadError": "We couldn't load your profile just now. Everything below still works.",
+      "loading": "Loading the profile…",
+      "loadError": "The profile couldn't load just now. Everything below still works.",
       "name": {
         "title": "Name",
+        "add": "Add my name",
         "edit": "Edit name",
-        "placeholder": "What should we call you?",
+        "placeholder": "My name",
         "save": "Save",
         "cancel": "Cancel",
-        "error": "Couldn't save your name. Try again."
+        "error": "Couldn't save the name. Try again."
       },
       "photo": {
         "change": "Change photo",
         "uploading": "Uploading…",
         "invalidType": "Only PNG or JPEG photos work here.",
-        "error": "Couldn't save your photo. Try again."
+        "error": "Couldn't save the photo. Try again."
       },
       "language": {
         "title": "Language",

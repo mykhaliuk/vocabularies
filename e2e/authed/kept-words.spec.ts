@@ -584,7 +584,7 @@ test('the profile opens without a network, with a new name', async ({
 }) => {
   await openWithWorker(app, '/profile');
   await expect.poll(async () => (await readDevice(app)).email).toBeTruthy();
-  await app.getByRole('button', { name: 'Edit name' }).click();
+  await app.getByRole('button', { name: 'Add my name' }).click();
   await app.getByRole('textbox').fill('Mira');
   await app.getByRole('button', { name: 'Save' }).click();
   await expect(app.getByText('Mira')).toBeVisible();
@@ -595,7 +595,7 @@ test('the profile opens without a network, with a new name', async ({
 
   await expect(app.getByText('Mira')).toBeVisible();
   await expect(app.getByText(String(email))).toBeVisible();
-  await expect(app.getByText("We couldn't load your profile")).toHaveCount(0);
+  await expect(app.getByText("The profile couldn't load")).toHaveCount(0);
 });
 
 test('a deletion holds also when the disk is full', async ({ app, server }) => {

@@ -103,8 +103,8 @@ test('the photo and the name do not wait for the profile request', async ({
   await tap(page, 'Profile');
 
   await expect(photo(page)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Edit name' })).toBeVisible();
-  await expect(page.getByText('Loading your profile')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add my name' })).toBeVisible();
+  await expect(page.getByText('Loading the profile')).toHaveCount(0);
   gate.resolve();
 });
 
@@ -150,13 +150,13 @@ test('without a network the photo and the name are there', async ({ page }) => {
   await tap(page, 'Profile');
 
   await expect(photo(page)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Edit name' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add my name' })).toBeVisible();
 
   await page.close({ runBeforeUnload: false });
   const reopened = await page.context().newPage();
   await reopened.goto('/profile');
   await expect.poll(() => widthOf(reopened)).toBe(512);
-  await expect(reopened.getByText("couldn't load your profile")).toHaveCount(0);
+  await expect(reopened.getByText("profile couldn't load")).toHaveCount(0);
 });
 
 test('signing out during a download leaves no photo behind', async ({

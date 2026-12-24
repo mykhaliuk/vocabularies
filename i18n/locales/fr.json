@@ -238,21 +238,22 @@
     },
     "profile": {
       "pageTitle": "Profil · Vocabu",
-      "loading": "Chargement de votre profil…",
-      "loadError": "Impossible de charger votre profil pour l'instant. Le reste fonctionne.",
+      "loading": "Chargement du profil…",
+      "loadError": "Impossible de charger le profil pour l'instant. Le reste fonctionne.",
       "name": {
         "title": "Nom",
+        "add": "Ajouter mon nom",
         "edit": "Modifier le nom",
-        "placeholder": "Comment devons-nous vous appeler ?",
+        "placeholder": "Mon nom",
         "save": "Enregistrer",
         "cancel": "Annuler",
-        "error": "Impossible d'enregistrer votre nom. Réessayez."
+        "error": "Impossible d'enregistrer le nom. Réessayez."
       },
       "photo": {
         "change": "Changer la photo",
         "uploading": "Envoi en cours…",
         "invalidType": "Seules les photos PNG ou JPEG fonctionnent ici.",
-        "error": "Impossible d'enregistrer votre photo. Réessayez."
+        "error": "Impossible d'enregistrer la photo. Réessayez."
       },
       "language": {
         "title": "Langue",
