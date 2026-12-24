@@ -6,8 +6,6 @@ interface PlayedMoment {
   kind: MediaKind;
 }
 
-const SILENCE_LIMIT_MS = 3000;
-
 export const useMomentSource = ({ entryId, mediaId, kind }: PlayedMoment) => {
   const { resolvePlayback } = useEntryPlayback();
 
@@ -22,20 +20,7 @@ export const useMomentSource = ({ entryId, mediaId, kind }: PlayedMoment) => {
     isOffline: () => !navigator.onLine,
   });
 
-  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
-  const watchSilence = (element: HTMLMediaElement, onSilent: () => void) => {
-    clearTimeout(silenceTimer);
-    if (!source.isFromDevice()) return;
-    silenceTimer = setTimeout(() => {
-      if (element.paused || element.error) return;
-      if (element.readyState === HTMLMediaElement.HAVE_NOTHING) onSilent();
-    }, SILENCE_LIMIT_MS);
-  };
+  onUnmounted(source.release);
 
-  onUnmounted(() => {
-    clearTimeout(silenceTimer);
-    source.release();
-  });
-
-  return { ...source, watchSilence };
+  return source;
 };

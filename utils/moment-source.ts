@@ -83,6 +83,5 @@ export const createMomentSource = ({
     openAgain,
     explainFailure,
     release,
-    isFromDevice: () => objectUrl !== null,
   };
 };

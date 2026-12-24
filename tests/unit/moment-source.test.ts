@@ -98,7 +98,6 @@ describe('the source of a moment', () => {
     take(await source.open(false));
     await source.openAgain();
     expect(revoked).not.toHaveBeenCalled();
-    expect(source.isFromDevice()).toBe(true);
   });
 
   test('a kept file that fails without a network is not called absent', async () => {

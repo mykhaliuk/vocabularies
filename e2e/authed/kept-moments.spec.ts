@@ -30,7 +30,6 @@ import type { UnreliableServer } from './unreliable-server';
 import type { Page } from '@playwright/test';
 
 const NOT_HERE = "this one isn't on your phone. it needs a connection.";
-const WONT_PLAY = "this one won't play right now.";
 const STATUS_REQUEST = /^GET \/api\/media\/status/;
 
 const fileOf = (mediaId: string) => new RegExp(`/${mediaId}/audio`);
@@ -357,7 +356,6 @@ test('a moment that is not on the device says so without a network', async ({
   await launchOffline(phone, server);
   await playButton(phone).click();
   await expect(phone.getByText(NOT_HERE)).toBeVisible();
-  await expect(phone.getByText(WONT_PLAY)).toHaveCount(0);
 
   server.forgetFaults();
   server.comeBack();
@@ -366,32 +364,29 @@ test('a moment that is not on the device says so without a network', async ({
   await expect(phone.getByText(NOT_HERE)).toHaveCount(0);
 });
 
-const silenceKeptFiles = (page: Page) =>
-  page.evaluate(() => {
-    const { play } = HTMLMediaElement.prototype;
-    HTMLMediaElement.prototype.play = function () {
-      if (this.src.startsWith('blob:')) this.removeAttribute('src');
-      return play.call(this);
-    };
+const spoilKeptFiles = (page: Page) =>
+  page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      if (!name.startsWith('vocabu-moments-')) continue;
+      const cache = await caches.open(name);
+      for (const request of await cache.keys()) {
+        const headers = { 'content-type': 'audio/mp4' };
+        await cache.put(request, new Response('not a sound', { headers }));
+      }
+    }
   });
 
-test('a device that stays silent about a kept file gets to the network', async ({
+test('a kept file that cannot be played gives way to the network', async ({
   phone,
-  server,
 }) => {
   const { mediaId } = await addMomentElsewhere(phone, 'bapple');
   await openWithWorker(phone, '/feed');
   await expectKeptMoments(phone, [mediaId]);
-  await silenceKeptFiles(phone);
+  await spoilKeptFiles(phone);
 
-  server.goDown();
-  await playButton(phone).click();
-  await expect(phone.getByText(WONT_PLAY)).toBeVisible({ timeout: 10_000 });
-
-  server.comeBack();
   await playButton(phone).click();
   await expectPlaying(phone, FROM_NETWORK);
-  await expect(phone.locator('.audio__btn--playing')).toBeVisible();
+  await expect(phone.locator('.audio__failed')).toHaveCount(0);
 });
 
 test('a browser that wants another tap shows no failure', async ({
@@ -411,19 +406,15 @@ test('a browser that wants another tap shows no failure', async ({
 
   await phone.evaluate(() => {
     const { play } = HTMLMediaElement.prototype;
-    let address: string | null = null;
+    let isRefused = false;
     HTMLMediaElement.prototype.play = function () {
-      if (address !== null) {
-        this.src = address;
-        return play.call(this);
-      }
-      address = this.src;
-      this.removeAttribute('src');
+      if (isRefused) return play.call(this);
+      isRefused = true;
       return Promise.reject(new DOMException('tap', 'NotAllowedError'));
     };
   });
   await playButton(phone).click();
-  await phone.waitForTimeout(3500);
+  await phone.waitForTimeout(300);
   await expect(phone.locator('.audio__failed')).toHaveCount(0);
   await playButton(phone).click();
   await expectPlaying(phone, FROM_DEVICE);

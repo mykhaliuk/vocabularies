@@ -183,9 +183,7 @@ const expand = async () => {
     await nextTick();
     const element = videoRef.value;
     if (!element) return;
-    const started = element.play();
-    source.watchSilence(element, onError);
-    await started;
+    await element.play();
     playing.value = true;
   } catch (error) {
     console.error('[FeedVideoPlayer] could not start playback', error);
@@ -211,9 +209,7 @@ const toggle = async () => {
       // other, and the allowance restored here is spendable: the failure it
       // pays for has not happened yet (D2).
       refreshes.restore();
-      const started = element.play();
-      source.watchSilence(element, onError);
-      await started;
+      await element.play();
       playing.value = true;
     } catch (error) {
       console.error('[FeedVideoPlayer] play failed', error);

@@ -197,9 +197,7 @@ const startPlayback = async () => {
       audioEl = element;
       failure.value = null;
     }
-    const started = audioEl.play();
-    source.watchSilence(audioEl, onError);
-    await started;
+    await audioEl.play();
     playing.value = true;
   } catch (error) {
     console.error('[FeedAudioPlayer] playback failed', error);
