@@ -1,4 +1,7 @@
 {
+  "attribution": {
+    "commit": "Co-authored-by: Volodymyr Mykhaliouk <18505201+mykhaliuk@users.noreply.github.com>"
+  },
   "enabledPlugins": {
     "frontend-design@claude-code-plugins": true
   },
