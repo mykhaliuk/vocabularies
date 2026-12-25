@@ -178,10 +178,6 @@ test.describe('correcting the day a word was said', () => {
     );
   });
 
-  // Both specs hold the write open, and page.route cannot see a request the
-  // service worker owns — sw.js registers every same-origin /api/* — so with
-  // the PWA installed the handler would silently never fire and the
-  // assertions below would pass against a healthy round trip.
   test.describe('while the write is still in flight', () => {
     test.use({ serviceWorkers: 'block' });
 
@@ -321,6 +317,37 @@ test.describe('correcting the day a word was said', () => {
       // has to take it — otherwise a keyboard reader is left on the body
       // with an error they cannot reach.
       await expect(field).toBeFocused();
+    });
+
+    test('a day without an answer is reported, and the next pick is saved', async ({
+      authedPage,
+    }) => {
+      const entryId = await createEntry(authedPage, { word: 'appo' });
+      await authedPage.clock.install();
+      await authedPage.goto(`/entries/${entryId}`);
+      const field = await openTheEditor(authedPage);
+
+      const sent: string[] = [];
+      await authedPage.route(`**/api/entries/${entryId}`, async (route) => {
+        if (route.request().method() !== 'PATCH') {
+          await route.fallback();
+          return;
+        }
+        const body = route.request().postDataJSON() as { saidAt: string };
+        sent.push(body.saidAt);
+        if (sent.length > 1) await route.continue();
+      });
+
+      await field.fill(SAID_AT);
+      await expect.poll(() => sent).toEqual([SAID_AT]);
+      await authedPage.clock.fastForward(15_000);
+      await expect(authedPage.locator('.detail__date-error')).toBeVisible();
+
+      await field.fill(CORRECTED);
+      await authedPage.locator('.detail__date-done').click();
+      await expect(authedPage.locator('.detail__said')).toHaveText(
+        `said ${CORRECTED_LABEL} edit`,
+      );
     });
   });
 });

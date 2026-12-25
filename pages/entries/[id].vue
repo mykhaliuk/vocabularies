@@ -358,20 +358,27 @@ const closeDateEditor = async () => {
   dateTrigger.value?.focus();
 };
 
+const SAVE_DATE_LIMIT_MS = 15_000;
+
 const sendSaidAt = async (saidAt: string) => {
   hasDateError.value = false;
   try {
     const updated = await keepWordChange(
       () =>
-        $fetch<EntryDetailResponse>(
-          `/api/entries/${encodeURIComponent(entryId)}`,
-          { method: 'PATCH', credentials: 'include', body: { saidAt } },
+        withTimeLimit(SAVE_DATE_LIMIT_MS, (signal) =>
+          $fetch<EntryDetailResponse>(
+            `/api/entries/${encodeURIComponent(entryId)}`,
+            {
+              method: 'PATCH',
+              credentials: 'include',
+              signal,
+              body: { saidAt },
+            },
+          ),
         ),
       (store, answer, epoch) => store.changeWord(answer.entry, epoch),
     );
     if (!shown.value) return true;
-    // Media and playback are carried over by identity: a date cannot touch
-    // them, and swapping them would churn the player's props for nothing.
     shown.value = { ...shown.value, entry: updated.entry };
     return true;
   } catch (error) {
@@ -386,12 +393,6 @@ const sendSaidAt = async (saidAt: string) => {
     }
     console.error('[entry] date change failed', error);
     hasDateError.value = true;
-    // The reader may have tapped done while this was in flight, and the
-    // error line only exists inside the open editor. Reopening is the only
-    // way a refused date is reported rather than quietly not happening —
-    // and it takes the focus with it, because the trigger that held it is
-    // the element being replaced. Only when reopening: an editor already on
-    // screen has the focus somewhere the reader put it.
     const isReopening = !isEditingDate.value;
     isEditingDate.value = true;
     if (isReopening) {
