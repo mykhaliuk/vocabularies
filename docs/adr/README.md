@@ -98,3 +98,6 @@ Format: `NNNN-short-slug.md`, template in [0000-template.md](0000-template.md).
 - [ADR-0026](0026-new-words-wait-on-the-device.md) — a new word waits in a database of
   its own until the server has it; the device chooses its id, and only a confirmed
   sign-out deletes it
+- [ADR-0027](0027-new-recordings-wait-on-the-device.md) — the original file of a new
+  recording waits on the device with its word, at most 500 MB in total; once the server
+  has it, the file is a copy that goes with the session
