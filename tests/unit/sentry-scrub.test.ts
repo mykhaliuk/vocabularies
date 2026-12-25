@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { beforeSend } from '../../shared/sentry-scrub';
+import {
+  createTransport,
+  defaultStackParser,
+  linkedErrorsIntegration,
+  NodeClient,
+} from '@sentry/node';
+import { beforeSend, withoutQueryValues } from '../../shared/sentry-scrub';
 import type { ErrorEvent } from '@sentry/core';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
 
 const TOKEN = 'kJ8_x-Qm3TzRb7VnLw2YpHs5DcGf9AeUi0OtXv4Nr6E';
 const ORIGIN = 'https://vocabu.test';
@@ -63,7 +70,7 @@ describe('an error in the browser', () => {
         {
           category: 'console',
           message: `opened ${CALLBACK}`,
-          data: { arguments: [`opened ${CALLBACK}`] },
+          data: { logger: 'console', arguments: [`opened ${CALLBACK}`] },
         },
         { category: 'fetch', data: { method: 'GET', url: CALLBACK } },
       ],
@@ -74,7 +81,7 @@ describe('an error in the browser', () => {
       {
         category: 'console',
         message: `opened ${CLEAN_CALLBACK}`,
-        data: { arguments: [`opened ${CLEAN_CALLBACK}`] },
+        data: { logger: 'console' },
       },
       { category: 'fetch', data: { method: 'GET', url: CLEAN_CALLBACK } },
     ]);
@@ -172,4 +179,50 @@ test('an email address is still removed', () => {
   expect(scrubMessage('sign-in failed for ann@example.com')).toBe(
     'sign-in failed for <email>',
   );
+});
+
+describe('a failed database query', () => {
+  const STORY = 'I think that is grandma\n    at 100% power';
+
+  const reportOf = async (error: Error) => {
+    const sent: string[] = [];
+    const client = new NodeClient({
+      dsn: 'https://key@sentry.test/1',
+      integrations: [linkedErrorsIntegration()],
+      beforeSend,
+      stackParser: withoutQueryValues(defaultStackParser),
+      transport: (options) =>
+        createTransport(options, async ({ body }) => {
+          sent.push(String(body));
+          return {};
+        }),
+    });
+    client.init();
+    client.captureException(error, { originalException: error });
+    await client.flush();
+    return sent.join('');
+  };
+
+  const queryFailure = () =>
+    new DrizzleQueryError(
+      'insert into "entries" ("word", "story") values ($1, $2)',
+      ['spaghetti', STORY],
+      new Error('connection lost'),
+    );
+
+  test.each([
+    ['itself', queryFailure()],
+    ['as a cause', new Error('sign-in failed', { cause: queryFailure() })],
+  ])('reported %s keeps its reason and no value', async (_form, error) => {
+    const report = await reportOf(error);
+    const { exception } = JSON.parse(report.split('\n').at(-1) ?? '');
+    const query = exception.values.find(({ value }: { value: string }) =>
+      value.startsWith('Failed query: '),
+    );
+
+    expect(query.value).toEndWith('params: [redacted]');
+    expect(query.stacktrace.frames.at(-1).function).toBe('queryFailure');
+    expect(report).toContain('connection lost');
+    expect(report).not.toMatch(/spaghetti|grandma|power/);
+  });
 });

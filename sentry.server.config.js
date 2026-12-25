@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/nuxt';
-import { beforeSend } from '~/shared/sentry-scrub';
+import { beforeSend, withoutQueryValues } from '~/shared/sentry-scrub';
 
 const dsn = process.env.SENTRY_DSN ?? '';
 const environment = process.env.APP_ENV ?? 'local';
@@ -10,6 +10,7 @@ if (dsn) {
     environment,
     sendDefaultPii: false,
     beforeSend,
+    stackParser: withoutQueryValues(Sentry.defaultStackParser),
   });
 } else if (environment !== 'local') {
   console.error(

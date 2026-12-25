@@ -1,4 +1,9 @@
-import type { ErrorEvent, EventHint, QueryParams } from '@sentry/core';
+import type {
+  ErrorEvent,
+  EventHint,
+  QueryParams,
+  StackParser,
+} from '@sentry/core';
 
 const EMAIL_REGEX = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
 const EMAIL_PLACEHOLDER = '<email>';
@@ -45,8 +50,30 @@ const redactQueryParams = (params: QueryParams): QueryParams => {
   );
 };
 
+const QUERY_VALUES_REGEX = /(Failed query: [\s\S]*?\nparams: )[\s\S]*/;
+
+const QUERY_VALUES_BEFORE_FRAMES_REGEX =
+  /(Failed query: [\s\S]*?\nparams: )[\s\S]*?((?:\n {4}at [^\n]*(?::\d+:\d+|<anonymous>|native|index \d+)\)?)*)$/;
+
+export const withoutQueryValues =
+  (parse: StackParser): StackParser =>
+  (stack, ...options) =>
+    parse(
+      stack.replace(
+        QUERY_VALUES_BEFORE_FRAMES_REGEX,
+        `$1${SECRET_PLACEHOLDER}$2`,
+      ),
+      ...options,
+    );
+
+const redactQueryValues = (text: string) =>
+  text.replace(QUERY_VALUES_REGEX, `$1${SECRET_PLACEHOLDER}`);
+
 const scrubString = (value: string) =>
-  redactUrlSecrets(value).replace(EMAIL_REGEX, EMAIL_PLACEHOLDER);
+  redactUrlSecrets(redactQueryValues(value)).replace(
+    EMAIL_REGEX,
+    EMAIL_PLACEHOLDER,
+  );
 
 const scrubValue = (value: unknown, depth: number): unknown => {
   if (typeof value === 'string') return scrubString(value);
@@ -88,8 +115,16 @@ const dropSensitive = (event: ErrorEvent) => {
   }
 };
 
+const dropConsoleArguments = (event: ErrorEvent) => {
+  for (const { category, data } of event.breadcrumbs ?? []) {
+    if (category === 'console' && data) delete data.arguments;
+  }
+};
+
 const scrubEvent = (event: ErrorEvent) => {
   dropSensitive(event);
+
+  dropConsoleArguments(event);
 
   if (event.message) event.message = scrubString(event.message);
   if (event.transaction) event.transaction = scrubString(event.transaction);

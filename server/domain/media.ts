@@ -95,6 +95,7 @@ const signUpload = async (
     throw new DomainError(
       DOMAIN_ERROR_CODES.storageUnavailable,
       'storage unavailable',
+      { cause: error },
     );
   }
 };

@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/nuxt';
 import { Client } from '@upstash/qstash';
 import { getAppUrl } from './app-url';
 
@@ -5,18 +6,6 @@ import { getAppUrl } from './app-url';
 // imported: the inline fallback must run the same op the worker route runs
 // (pipeline + db outcome record), and infra must not import domain.
 export type MediaJob = (key: string, userId: string) => Promise<unknown>;
-
-// Async trigger for media processing (ADR-0009; VKB-80).
-//
-// - QStash configured → enqueue an HTTP job on a per-stage named queue
-//   (QSTASH_QUEUE_NAME: `vocabu-stage` for dev, `vocabu` for prod)
-//   that calls /api/media/process with retries + DLQ; the serverless
-//   request that confirmed the upload returns immediately. Tokens and
-//   signing keys are account-level in QStash, so the named queue is what
-//   keeps stage and prod backlogs isolated.
-// - Local (no QStash) → run in-process, fire-and-forget. Fine for dev; on
-//   Vercel a detached promise dies when the function returns, so non-local
-//   stages without QStash log a loud warning instead of pretending.
 
 let cachedClient: Client | null | undefined;
 
@@ -125,12 +114,11 @@ export const enqueueMediaProcessing = async (
       });
       return 'qstash';
     } catch (error) {
-      // Operational failure (QStash outage, rate limit): degrade inline
-      // instead of surfacing a raw 500 from confirm.
       console.error(
         '[media-queue] QStash enqueue failed — falling back to inline processing (blocking on non-local stages)',
         error,
       );
+      Sentry.captureException(error, { tags: { source: 'media-queue' } });
       return processInline(stage, key, userId, runJob);
     }
   }
@@ -138,6 +126,12 @@ export const enqueueMediaProcessing = async (
   if (stage !== 'local') {
     console.warn(
       '[media-queue] QStash unconfigured on non-local stage — processing inline; the request will block until done',
+    );
+    Sentry.captureException(
+      new Error('[media-queue] QStash is not configured'),
+      {
+        tags: { source: 'media-queue' },
+      },
     );
   }
   return processInline(stage, key, userId, runJob);

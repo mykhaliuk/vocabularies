@@ -22,6 +22,7 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 500,
       statusMessage: 'invalid stored avatar key',
+      cause: error,
     });
   }
 

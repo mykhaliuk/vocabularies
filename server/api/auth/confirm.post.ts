@@ -106,7 +106,11 @@ export default defineEventHandler(async (event) => {
     });
   } catch (error) {
     console.error('[auth.confirm] claim/mint failed', error);
-    throw createError({ statusCode: 500, statusMessage: 'sign-in failed' });
+    throw createError({
+      statusCode: 500,
+      statusMessage: 'sign-in failed',
+      cause: error,
+    });
   }
 
   if (!issued) return EXPIRED;

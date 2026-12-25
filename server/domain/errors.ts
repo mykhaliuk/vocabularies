@@ -3,8 +3,8 @@
 export class DomainError extends Error {
   code: string;
 
-  constructor(code: string, message?: string) {
-    super(message ?? code);
+  constructor(code: string, message?: string, options?: ErrorOptions) {
+    super(message ?? code, options);
     this.name = 'DomainError';
     this.code = code;
   }

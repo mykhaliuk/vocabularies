@@ -1,5 +1,6 @@
 // graph-allow-orphan: reached by browser navigation from the emailed
 // magic link, never by a client fetch.
+import * as Sentry from '@sentry/nuxt';
 import {
   armClaimConfirmation,
   consumeSigninToken,
@@ -73,6 +74,7 @@ export default defineEventHandler(async (event) => {
       email: consumed.email,
       error,
     });
+    Sentry.captureException(error, { tags: { source: 'auth-callback' } });
     return noStoreRedirect(event, '/login?error=signin-failed');
   }
 
@@ -106,6 +108,7 @@ export default defineEventHandler(async (event) => {
         '[auth.callback] confirm-code arm failed (falling back to /feed)',
         error,
       );
+      Sentry.captureException(error, { tags: { source: 'auth-confirm-code' } });
     }
   }
 

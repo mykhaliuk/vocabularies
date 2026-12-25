@@ -24,5 +24,6 @@ export const toHttpError = (error: unknown) => {
     statusCode,
     statusMessage: error.message,
     data: { code: error.code },
+    cause: error,
   });
 };
