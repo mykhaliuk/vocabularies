@@ -101,3 +101,6 @@ Format: `NNNN-short-slug.md`, template in [0000-template.md](0000-template.md).
 - [ADR-0027](0027-new-recordings-wait-on-the-device.md) — the original file of a new
   recording waits on the device with its word, at most 500 MB in total; once the server
   has it, the file is a copy that goes with the session
+- [ADR-0028](0028-a-removed-person-leaves-their-name.md) — the row of a person is the
+  source of the name until a removal writes it into the words; after that only another
+  speaker replaces it
