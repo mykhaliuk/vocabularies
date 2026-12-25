@@ -220,10 +220,33 @@ const isUploading = computed(
   () => props.phase === 'creating' || props.phase === 'uploading',
 );
 const isFinalizing = computed(() => props.phase === 'finalizing');
-const isBusy = computed(() => isUploading.value || isFinalizing.value);
+const isKeeping = computed(() => props.phase === 'keeping');
+const isBusy = computed(
+  () => isUploading.value || isFinalizing.value || isKeeping.value,
+);
+const busyLabel = computed(() => {
+  if (isKeeping.value) return t('app.compose.media.keeping');
+  if (isFinalizing.value) return t('app.compose.media.normalizing');
+  return t('app.compose.media.uploadingFile', { name: props.file?.name ?? '' });
+});
 const isEntitlementFailure = computed(
   () => props.errorCode === 'VIDEO_UPLOAD_FORBIDDEN',
 );
+const isNotKept = computed(
+  () => props.errorCode === 'no-room' || props.errorCode === 'blocked',
+);
+const failTitle = computed(() => {
+  if (localError.value) return localError.value;
+  if (isEntitlementFailure.value) return t('app.compose.media.failVideoTitle');
+  if (props.errorCode === 'no-room') return t('app.compose.media.noRoomTitle');
+  if (isNotKept.value) return t('app.compose.media.notKeptTitle');
+  return t('app.compose.media.failTitle');
+});
+const failBody = computed(() => {
+  if (isEntitlementFailure.value) return t('app.compose.media.failVideoBody');
+  if (isNotKept.value) return t('app.compose.media.notKeptBody');
+  return props.errorMessage ?? t('app.compose.media.failBody');
+});
 // A failure belongs to this panel only when media was actually involved. The
 // entitlement rejection counts even without a file still held, since it IS the
 // media verdict.
@@ -276,21 +299,9 @@ const keptDetail = computed(() => {
         <AlertCircle :size="17" class="attach__fail-icon" aria-hidden="true" />
         <p class="attach__fail-text">
           <b class="attach__fail-title">
-            {{
-              localError
-                ? localError
-                : isEntitlementFailure
-                  ? t('app.compose.media.failVideoTitle')
-                  : t('app.compose.media.failTitle')
-            }}
+            {{ failTitle }}
           </b>
-          <span v-if="!localError">
-            {{
-              isEntitlementFailure
-                ? t('app.compose.media.failVideoBody')
-                : (errorMessage ?? t('app.compose.media.failBody'))
-            }}
-          </span>
+          <span v-if="!localError">{{ failBody }}</span>
         </p>
       </div>
       <div class="attach__acts">
@@ -315,6 +326,14 @@ const keptDetail = computed(() => {
         <button type="button" class="attach__outline" @click="chooseAnother">
           {{ t('app.compose.media.chooseAnother') }}
         </button>
+        <button
+          v-if="isNotKept"
+          type="button"
+          class="attach__outline"
+          @click="clearFile"
+        >
+          {{ t('app.compose.media.remove') }}
+        </button>
       </div>
     </div>
 
@@ -325,11 +344,7 @@ const keptDetail = computed(() => {
         <Upload v-if="isUploading" :size="15" aria-hidden="true" />
         <Loader2 v-else :size="15" class="attach__spin" aria-hidden="true" />
         <span class="attach__head-label">
-          {{
-            isFinalizing
-              ? t('app.compose.media.normalizing')
-              : t('app.compose.media.uploadingFile', { name: file.name })
-          }}
+          {{ busyLabel }}
         </span>
         <span v-if="isUploading" class="attach__pct">{{ progress }}%</span>
       </div>
@@ -728,6 +743,7 @@ const keptDetail = computed(() => {
 
 .attach__acts {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
 }

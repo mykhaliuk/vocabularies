@@ -53,6 +53,7 @@ const watchRequests = () => {
 const finishErase = async () => {
   if (isEraseOwed()) await eraseKeptWords(oweErase());
   await sweepMoments();
+  if (readDeviceSession() !== 'in') await forgetSentRecordings();
 };
 
 export default defineNuxtPlugin(async (nuxtApp) => {

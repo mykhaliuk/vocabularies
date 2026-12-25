@@ -41,7 +41,7 @@
       "tokenExpired": "That link expired. Ask for a new one and you're in.",
       "signinFailed": "Something got tangled signing you in. Try again.",
       "tooMany": "Too many attempts from your network. Wait a moment and try again.",
-      "wordsLeft": "You are signed out, but the words that were not sent are still on this device."
+      "wordsLeft": "You are signed out, but the words and recordings that were not sent are still on this device."
     },
     "confirm": {
       "title": "One more step",
@@ -53,7 +53,7 @@
       "errorNotConfirmed": "That code didn't work. Make sure you've opened the link in your email and entered the code it shows — or ask for a new link below.",
       "errorGeneric": "Something went wrong. Try again in a moment."
     },
-    "wordsWait": "Words on this device wait to be sent. Sign in to send them."
+    "wordsWait": "Words or recordings on this device wait to be sent. Sign in to send them."
   },
   "magicLink": {
     "errors": {
@@ -108,6 +108,17 @@
         "refused": "not sent",
         "retry": "try again",
         "delete": "delete"
+      },
+      "recording": {
+        "waiting": "the recording waits to send",
+        "sending": "sending the recording… {pct}%",
+        "refused": "the recording wasn't sent",
+        "videoNotAllowed": "videos are part of premium.",
+        "placeTaken": "this word already has another recording.",
+        "lost": "this phone no longer has the file.",
+        "retry": "try again",
+        "remove": "remove the recording",
+        "playsLater": "it will play once it's processed."
       }
     },
     "entry": {
@@ -212,7 +223,11 @@
         "seconds": "{n} s",
         "onWord": "already on this word",
         "onWordWorking": "still being prepared",
-        "onWordFailed": "this one never finished processing"
+        "onWordFailed": "this one never finished processing",
+        "keeping": "saving on your phone…",
+        "noRoomTitle": "this recording doesn't fit on your phone.",
+        "notKeptTitle": "your phone couldn't store this recording.",
+        "notKeptBody": "connect to send it now, or remove it and keep the word."
       },
       "premium": {
         "title": "video moments are premium.",
@@ -276,7 +291,7 @@
       "signOut": "Sign out",
       "signingOut": "Signing out…",
       "unsent": {
-        "question": "One word was not sent yet. If you sign out, it is deleted. | {count} words were not sent yet. If you sign out, they are deleted.",
+        "question": "One word or recording was not sent yet. If you sign out, it is deleted. | {count} words or recordings were not sent yet. If you sign out, they are deleted.",
         "stay": "Stay",
         "confirm": "Sign out and delete"
       }

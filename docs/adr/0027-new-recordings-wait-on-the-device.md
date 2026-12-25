@@ -1,8 +1,8 @@
 # ADR-0027: new recordings wait on the device until the server has them
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-25
-- Refs: VKB-127, VKB-135, `openspec/changes/add-moments-offline/`; extends ADR-0026 to recordings;
+- Refs: VKB-127, VKB-135, `openspec/specs/recordings-waiting-to-send/spec.md`; extends ADR-0026 to recordings;
   differs from ADR-0025, which stays as it is; the pipeline of ADR-0009 does not change
 
 ## Context

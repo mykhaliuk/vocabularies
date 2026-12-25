@@ -41,7 +41,7 @@
       "tokenExpired": "Ce lien a expiré. Demandez-en un nouveau, et vous y êtes.",
       "signinFailed": "Un problème est survenu lors de la connexion. Réessayez.",
       "tooMany": "Trop de tentatives depuis votre réseau. Patientez un instant et réessayez.",
-      "wordsLeft": "Vous êtes déconnecté, mais les mots non envoyés sont toujours sur cet appareil."
+      "wordsLeft": "Vous êtes déconnecté, mais les mots et enregistrements non envoyés sont toujours sur cet appareil."
     },
     "confirm": {
       "title": "Encore une étape",
@@ -53,7 +53,7 @@
       "errorNotConfirmed": "Ce code n'a pas fonctionné. Vérifiez que vous avez ouvert le lien dans votre e-mail et saisi le code qu'il affiche — ou demandez un nouveau lien ci-dessous.",
       "errorGeneric": "Un problème est survenu. Réessayez dans un instant."
     },
-    "wordsWait": "Des mots attendent d'être envoyés sur cet appareil. Connectez-vous pour les envoyer."
+    "wordsWait": "Des mots ou enregistrements attendent d'être envoyés sur cet appareil. Connectez-vous pour les envoyer."
   },
   "magicLink": {
     "errors": {
@@ -108,6 +108,17 @@
         "refused": "pas envoyé",
         "retry": "réessayer",
         "delete": "supprimer"
+      },
+      "recording": {
+        "waiting": "l'enregistrement attend l'envoi",
+        "sending": "envoi de l'enregistrement… {pct}%",
+        "refused": "l'enregistrement n'est pas envoyé",
+        "videoNotAllowed": "les vidéos font partie de premium.",
+        "placeTaken": "ce mot a déjà un autre enregistrement.",
+        "lost": "ce téléphone n'a plus le fichier.",
+        "retry": "réessayer",
+        "remove": "retirer l'enregistrement",
+        "playsLater": "il sera lisible une fois traité."
       }
     },
     "entry": {
@@ -212,7 +223,11 @@
         "seconds": "{n} s",
         "onWord": "déjà sur ce mot",
         "onWordWorking": "en cours de préparation",
-        "onWordFailed": "ce fichier n'a jamais pu être traité"
+        "onWordFailed": "ce fichier n'a jamais pu être traité",
+        "keeping": "enregistrement sur votre téléphone…",
+        "noRoomTitle": "pas assez de place sur votre téléphone pour cet enregistrement.",
+        "notKeptTitle": "votre téléphone n'a pas pu garder cet enregistrement.",
+        "notKeptBody": "connectez-vous à Internet pour l'envoyer, ou retirez-le et gardez le mot."
       },
       "premium": {
         "title": "les moments vidéo sont premium.",
@@ -276,7 +291,7 @@
       "signOut": "Se déconnecter",
       "signingOut": "Déconnexion…",
       "unsent": {
-        "question": "Un mot n'est pas encore envoyé. Si vous vous déconnectez, il sera supprimé. | {count} mots ne sont pas encore envoyés. Si vous vous déconnectez, ils seront supprimés.",
+        "question": "Un mot ou enregistrement n'est pas encore envoyé. Si vous vous déconnectez, il sera supprimé. | {count} mots ou enregistrements ne sont pas encore envoyés. Si vous vous déconnectez, ils seront supprimés.",
         "stay": "Rester",
         "confirm": "Se déconnecter et supprimer"
       }

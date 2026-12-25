@@ -131,6 +131,7 @@ const onSpeakerCreated = (speaker: SpeakerView) => addSpeakers([speaker]);
 const isBusy = computed(
   () =>
     isCommitting.value ||
+    phase.value === 'keeping' ||
     phase.value === 'creating' ||
     phase.value === 'uploading' ||
     phase.value === 'finalizing',
@@ -167,6 +168,7 @@ const liveStatus = computed(() => {
   if (phase.value === 'uploading') {
     return t('app.compose.media.uploading', { pct: progress.value });
   }
+  if (phase.value === 'keeping') return t('app.compose.media.keeping');
   if (phase.value === 'finalizing') return t('app.compose.media.finalizing');
   return '';
 });
@@ -333,7 +335,7 @@ const writeFields = (entryId: string) =>
     (store, answer, epoch) => store.changeWord(answer.entry, epoch),
   );
 
-const dropMedia = (entryId: string) =>
+const dropMediaOnServer = (entryId: string) =>
   keepWordChange(
     () =>
       $fetch(`/api/entries/${encodeURIComponent(entryId)}/media`, {
@@ -343,6 +345,13 @@ const dropMedia = (entryId: string) =>
       }),
     (store, _answer, epoch) => store.removeMoment(entryId, epoch),
   );
+
+const dropMedia = async (entryId: string) => {
+  const isOwn =
+    recordingOf(entryId)?.recording.mediaId === editedMedia.value?.mediaId;
+  if (isOwn && (await removeOwnRecording(entryId))) return;
+  await dropMediaOnServer(entryId);
+};
 
 // First and alone, and the row writes last — ADR-0016.
 const saveMedia = async (entryId: string) => {
@@ -387,7 +396,9 @@ const commitChanges = async (entryId: string) => {
 };
 
 const announceNewMoment = async (entryId: string, newMediaId: string) => {
-  if (await waitForNewMoment(entryId, newMediaId)) notifySaved(entryId);
+  if (!(await waitForNewMoment(entryId, newMediaId))) return;
+  await forgetReplacedRecording(entryId);
+  notifySaved(entryId);
 };
 
 const onSave = async () => {

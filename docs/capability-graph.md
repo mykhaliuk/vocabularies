@@ -21,19 +21,19 @@ None — every route has a caller and every call resolves.
 | `GET /api/cron/ratelimit-probe` | _none — invoked by Vercel Cron (vercel.json), never by a client_ | _inline_ |
 | `GET /api/dev/error` | _none — called by hand to check Sentry on dev_ | _inline_ |
 | `GET /api/entries` | `composables/useWords.ts`<br>`pages/feed.vue` | `entries.getFeedPage` |
-| `POST /api/entries` | `composables/useMediaUpload.ts`<br>`composables/useWaitingWords.ts` | `entries.createEntry` |
+| `POST /api/entries` | `composables/useWaitingWords.ts` | `entries.createEntry` |
 | `DELETE /api/entries/:id` | `composables/useWaitingWords.ts` | `entries.deleteOwnEntry` |
 | `GET /api/entries/:id` | `composables/useEntryPlayback.ts`<br>`composables/useWords.ts`<br>`pages/entries/[id].vue` | `entries.getOwnEntry` |
 | `PATCH /api/entries/:id` | `components/compose/Sheet.vue`<br>`pages/entries/[id].vue` | `entries.updateOwnEntry` |
-| `DELETE /api/entries/:id/media` | `components/compose/Sheet.vue` | `entries.removeEntryMedia` |
-| `POST /api/entries/:id/media` | `composables/useMediaUpload.ts` | `entries.attachEntryMedia` |
+| `DELETE /api/entries/:id/media` | `components/compose/Sheet.vue`<br>`composables/useWaitingRecordings.ts` | `entries.removeEntryMedia`<br>`entries.removeNamedMedia` |
+| `POST /api/entries/:id/media` | `composables/useMediaUpload.ts`<br>`composables/useWaitingRecordings.ts` | `entries.attachEntryMedia`<br>`entries.attachWaitingMedia` |
 | `GET /api/health` | `pages/offline.vue` | `health.checkDbHealth` |
 | `GET /api/me` | `composables/useEntitlements.ts`<br>`composables/useProfile.ts`<br>`composables/useSession.ts`<br>`middleware/auth.ts` | _inline_ |
 | `PATCH /api/me` | `composables/useProfile.ts` | `profile.updateDisplayName` |
 | `POST /api/me/avatar` | `composables/useProfile.ts` | _inline_ |
 | `GET /api/me/avatar-url` | `composables/useKeptPhoto.ts` | _inline_ |
 | `POST /api/me/avatar/confirm` | `composables/useProfile.ts` | `profile.confirmAvatarUpload` |
-| `POST /api/media/confirm` | `composables/useMediaUpload.ts`<br>`pages/dev/media-spike.vue` | `media.confirmMediaUpload` |
+| `POST /api/media/confirm` | `composables/useMediaUpload.ts`<br>`composables/useWaitingRecordings.ts`<br>`pages/dev/media-spike.vue` | `media.confirmMediaUpload`<br>`media.getOwnMedia` |
 | `POST /api/media/process` | _none — QStash worker callback; the caller is the queue, never the client._ | `media.processUploadedMedia` |
 | `GET /api/media/status` | `composables/useKeptMoments.ts`<br>`pages/dev/media-spike.vue` | `media.getOwnMedia` |
 | `POST /api/media/upload` | `pages/dev/media-spike.vue` | `media.mintUploadSlot` |
@@ -66,6 +66,7 @@ placeholder awaiting its ticket.
 - `components/feed/EmptyState.vue`
 - `components/feed/EntryCard.vue`
 - `components/feed/MediaBlock.vue`
+- `components/feed/RecordingMark.vue`
 - `components/feed/VideoPlayer.vue`
 - `components/landing/Page.vue`
 - `components/landing/PhoneMock.vue`
@@ -77,6 +78,7 @@ placeholder awaiting its ticket.
 - `composables/useCompose.ts`
 - `composables/useEntryRemoval.ts`
 - `composables/useMomentSource.ts`
+- `composables/useOutbox.ts`
 - `composables/usePwa.ts`
 - `composables/useSignOut.ts`
 - `composables/useSpeakerLine.ts`
@@ -110,9 +112,9 @@ placeholder awaiting its ticket.
 | --- | --- | --- | --- | --- |
 | `server/domain/auth.ts` | domain | `armClaimConfirmation`<br>`claimAndMintSession`<br>`consumeConfirmAttempt`<br>`consumeSigninToken`<br>`createSessionForEmail`<br>`endSession`<br>`findArmedClaim`<br>`mintSigninToken`<br>`resolveSession` | `magicLinkTokens`, `sessions`, `signinClaims`, `users` | — |
 | `server/domain/entitlements.ts` | domain | `loadEntitlements` | `users` | — |
-| `server/domain/entries.ts` | domain | `attachEntryMedia`<br>`createEntry`<br>`deleteOwnEntry`<br>`getFeedPage`<br>`getOwnEntry`<br>`removeEntryMedia`<br>`updateOwnEntry` | `entries`, `media`, `speakers` | `media.mintUploadSlot`<br>`speakers.getOwnSpeaker` |
+| `server/domain/entries.ts` | domain | `attachEntryMedia`<br>`attachWaitingMedia`<br>`createEntry`<br>`deleteOwnEntry`<br>`getFeedPage`<br>`getOwnEntry`<br>`removeEntryMedia`<br>`removeNamedMedia`<br>`updateOwnEntry` | `entries`, `media`, `speakers` | `media.bindUploadOnce`<br>`media.mintUploadSlot`<br>`speakers.getOwnSpeaker` |
 | `server/domain/health.ts` | domain | `checkDbHealth` | — | — |
-| `server/domain/media.ts` | domain | `confirmMediaUpload`<br>`getOwnMedia`<br>`mintUploadSlot`<br>`processUploadedMedia` | `entries`, `media` | `entitlements.loadEntitlements` |
+| `server/domain/media.ts` | domain | `bindUploadOnce`<br>`confirmMediaUpload`<br>`getOwnMedia`<br>`mintUploadSlot`<br>`processUploadedMedia` | `entries`, `media` | `entitlements.loadEntitlements` |
 | `server/domain/profile.ts` | domain | `confirmAvatarUpload`<br>`updateDisplayName` | `users` | — |
 | `server/domain/speakers.ts` | domain | `createSpeaker`<br>`getOwnSpeaker`<br>`listSpeakers` | `entries`, `speakers` | — |
 | `server/utils/auth.ts` | infra | — | — | `auth.resolveSession` |
@@ -166,6 +168,7 @@ flowchart LR
     c_composables_useProfile_ts["composables/useProfile.ts"]
     c_composables_useSession_ts["composables/useSession.ts"]
     c_composables_useSigninPoll_ts["composables/useSigninPoll.ts"]
+    c_composables_useWaitingRecordings_ts["composables/useWaitingRecordings.ts"]
     c_composables_useWaitingWords_ts["composables/useWaitingWords.ts"]
     c_composables_useWords_ts["composables/useWords.ts"]
     c_middleware_auth_ts["middleware/auth.ts"]
@@ -214,13 +217,16 @@ flowchart LR
     o_auth_resolveSession["auth.resolveSession"]
     o_entitlements_loadEntitlements["entitlements.loadEntitlements"]
     o_entries_attachEntryMedia["entries.attachEntryMedia"]
+    o_entries_attachWaitingMedia["entries.attachWaitingMedia"]
     o_entries_createEntry["entries.createEntry"]
     o_entries_deleteOwnEntry["entries.deleteOwnEntry"]
     o_entries_getFeedPage["entries.getFeedPage"]
     o_entries_getOwnEntry["entries.getOwnEntry"]
     o_entries_removeEntryMedia["entries.removeEntryMedia"]
+    o_entries_removeNamedMedia["entries.removeNamedMedia"]
     o_entries_updateOwnEntry["entries.updateOwnEntry"]
     o_health_checkDbHealth["health.checkDbHealth"]
+    o_media_bindUploadOnce["media.bindUploadOnce"]
     o_media_confirmMediaUpload["media.confirmMediaUpload"]
     o_media_getOwnMedia["media.getOwnMedia"]
     o_media_mintUploadSlot["media.mintUploadSlot"]
@@ -259,7 +265,6 @@ flowchart LR
   c_composables_useWords_ts --> r_GET__api_entries
   c_pages_feed_vue --> r_GET__api_entries
   r_GET__api_entries --> o_entries_getFeedPage
-  c_composables_useMediaUpload_ts --> r_POST__api_entries
   c_composables_useWaitingWords_ts --> r_POST__api_entries
   r_POST__api_entries --> o_entries_createEntry
   c_composables_useWaitingWords_ts --> r_DELETE__api_entries__id
@@ -272,9 +277,13 @@ flowchart LR
   c_pages_entries__id__vue --> r_PATCH__api_entries__id
   r_PATCH__api_entries__id --> o_entries_updateOwnEntry
   c_components_compose_Sheet_vue --> r_DELETE__api_entries__id_media
+  c_composables_useWaitingRecordings_ts --> r_DELETE__api_entries__id_media
   r_DELETE__api_entries__id_media --> o_entries_removeEntryMedia
+  r_DELETE__api_entries__id_media --> o_entries_removeNamedMedia
   c_composables_useMediaUpload_ts --> r_POST__api_entries__id_media
+  c_composables_useWaitingRecordings_ts --> r_POST__api_entries__id_media
   r_POST__api_entries__id_media --> o_entries_attachEntryMedia
+  r_POST__api_entries__id_media --> o_entries_attachWaitingMedia
   c_pages_offline_vue --> r_GET__api_health
   r_GET__api_health --> o_health_checkDbHealth
   c_composables_useEntitlements_ts --> r_GET__api_me
@@ -288,8 +297,10 @@ flowchart LR
   c_composables_useProfile_ts --> r_POST__api_me_avatar_confirm
   r_POST__api_me_avatar_confirm --> o_profile_confirmAvatarUpload
   c_composables_useMediaUpload_ts --> r_POST__api_media_confirm
+  c_composables_useWaitingRecordings_ts --> r_POST__api_media_confirm
   c_pages_dev_media_spike_vue --> r_POST__api_media_confirm
   r_POST__api_media_confirm --> o_media_confirmMediaUpload
+  r_POST__api_media_confirm --> o_media_getOwnMedia
   r_POST__api_media_process --> o_media_processUploadedMedia
   c_composables_useKeptMoments_ts --> r_GET__api_media_status
   c_pages_dev_media_spike_vue --> r_GET__api_media_status
@@ -338,30 +349,38 @@ flowchart LR
   o_auth_resolveSession --> e_users
   o_entitlements_loadEntitlements --> e_users
   o_entries_attachEntryMedia --> e_entries
+  o_entries_attachWaitingMedia --> e_entries
   o_entries_createEntry --> e_entries
   o_entries_deleteOwnEntry --> e_entries
   o_entries_getFeedPage --> e_entries
   o_entries_getOwnEntry --> e_entries
   o_entries_removeEntryMedia --> e_entries
+  o_entries_removeNamedMedia --> e_entries
   o_entries_updateOwnEntry --> e_entries
   o_entries_attachEntryMedia --> e_media
+  o_entries_attachWaitingMedia --> e_media
   o_entries_createEntry --> e_media
   o_entries_deleteOwnEntry --> e_media
   o_entries_getFeedPage --> e_media
   o_entries_getOwnEntry --> e_media
   o_entries_removeEntryMedia --> e_media
+  o_entries_removeNamedMedia --> e_media
   o_entries_updateOwnEntry --> e_media
   o_entries_attachEntryMedia --> e_speakers
+  o_entries_attachWaitingMedia --> e_speakers
   o_entries_createEntry --> e_speakers
   o_entries_deleteOwnEntry --> e_speakers
   o_entries_getFeedPage --> e_speakers
   o_entries_getOwnEntry --> e_speakers
   o_entries_removeEntryMedia --> e_speakers
+  o_entries_removeNamedMedia --> e_speakers
   o_entries_updateOwnEntry --> e_speakers
+  o_media_bindUploadOnce --> e_entries
   o_media_confirmMediaUpload --> e_entries
   o_media_getOwnMedia --> e_entries
   o_media_mintUploadSlot --> e_entries
   o_media_processUploadedMedia --> e_entries
+  o_media_bindUploadOnce --> e_media
   o_media_confirmMediaUpload --> e_media
   o_media_getOwnMedia --> e_media
   o_media_mintUploadSlot --> e_media

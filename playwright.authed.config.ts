@@ -18,7 +18,7 @@ const PORT = 3100;
 
 const VIDEO_SPEC = /(?:video-playback|kept-video)\.spec\.ts/;
 const OFFLINE_SPEC =
-  /(?:offline-launch|kept-moments|replaced-moment)\.spec\.ts/;
+  /(?:offline-launch|kept-moments|replaced-moment|waiting-recordings)\.spec\.ts/;
 // Media behaviour is engine-dependent (VKB-182); the rest of the suite is not.
 const WEBKIT_SPECS =
   /(media-ready|playback-cache|playback-retry|video-playback|kept-video)\.spec\.ts/;

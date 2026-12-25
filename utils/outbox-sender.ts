@@ -11,7 +11,7 @@ const BAD_REQUEST = 400;
 const NOT_FOUND = 404;
 const FIRST_SERVER_ERROR = 500;
 const STOPPING_STATUSES = [401, 408, 429];
-const LATE_CREATION_MS = 60_000;
+const LATE_REQUEST_MS = 60_000;
 
 export class ForeignAnswerError extends Error {
   constructor() {
@@ -26,10 +26,14 @@ interface FetchFailure {
   data?: { data?: { code?: string } };
 }
 
-const classifyFailure = (error: unknown): SendFailure => {
-  if (error instanceof ForeignAnswerError) return 'later';
+export const readFailure = (error: unknown) => {
   const { status, data } = (error ?? {}) as FetchFailure;
-  const code = data?.data?.code;
+  return { status, code: data?.data?.code };
+};
+
+export const classifyFailure = (error: unknown): SendFailure => {
+  if (error instanceof ForeignAnswerError) return 'later';
+  const { status, code } = readFailure(error);
   if (status === undefined || STOPPING_STATUSES.includes(status)) return 'stop';
   if (code === OWNER_MISMATCH) return 'stop';
   if (status >= FIRST_SERVER_ERROR) return 'later';
@@ -37,10 +41,8 @@ const classifyFailure = (error: unknown): SendFailure => {
   return 'later';
 };
 
-const canCreationArrive = (lastCreationAt: number | null, now: number) =>
-  lastCreationAt !== null &&
-  lastCreationAt <= now &&
-  now - lastCreationAt < LATE_CREATION_MS;
+export const canStillArrive = (lastTryAt: number | null, now: number) =>
+  lastTryAt !== null && lastTryAt <= now && now - lastTryAt < LATE_REQUEST_MS;
 
 const ageKey = (item: OutboxItem) => (isUnsent(item) ? item.keptAt : '');
 
@@ -74,7 +76,7 @@ export const createOutboxSender = ({
       const failure = classifyFailure(error);
       const isGone = status === NOT_FOUND && failure === 'refused';
       if (!isGone) return failure !== 'stop';
-      if (canCreationArrive(lastCreationAt, now())) return true;
+      if (canStillArrive(lastCreationAt, now())) return true;
     }
     await onDeleted(id);
     await outbox.finishDeletion(id);
@@ -98,10 +100,8 @@ export const createOutboxSender = ({
   const runRound = async (owner: string) => {
     const items = (await outbox.list(owner)).sort(oldestFirst);
     for (const item of items) {
-      const canGoOn = isUnsent(item)
-        ? await sendCreation(item.id)
-        : await sendDeletion(item);
-      if (!canGoOn) return;
+      if (isUnsent(item) && !(await sendCreation(item.id))) return;
+      if (item.state === 'discarded' && !(await sendDeletion(item))) return;
     }
   };
 

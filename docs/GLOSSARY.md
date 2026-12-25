@@ -21,6 +21,9 @@ crystallizes during planning, add it here in the same PR.
   oldest. After it the kept words are complete.
 - **waiting word** — a new word that the server does not have yet. The device holds
   its only copy, so the end of a session hides it and does not delete it.
+- **waiting recording** — the original file of a new word's recording that the server
+  does not have yet. It waits on the device with its word. After the server has it, the
+  file is only a copy and goes with the session.
 - **outbox** — the place on the device for waiting words and for deletions that the
   server does not know yet. It is separate from the kept words.
 - **kept moments** — the recordings of the newest words on the person's device, as

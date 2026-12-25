@@ -23,88 +23,29 @@ import {
   test,
 } from './unreliable-app';
 import { APP_ORIGIN } from './unreliable-server';
+import {
+  CREATION,
+  WAITING,
+  WORDS_WAIT,
+  write,
+  keep,
+  card,
+  listOnServer,
+  wordsOnServer,
+  expectOnServer,
+  itemsInOutbox,
+  expectEmptyOutbox,
+  deleteWaiting,
+  endSessionOnServer,
+  pressSignOut,
+  accountOf,
+} from './waiting';
 import type { UnreliableServer } from './unreliable-app';
 import type { Page } from '@playwright/test';
 
-const CREATION = /^\/api\/entries$/;
-const WAITING = 'waiting to send';
 const REFUSED = 'not sent';
 const NO_WORDS = 'no words yet';
 const STILL_HERE = 'not sent are still on this device';
-const WORDS_WAIT = 'Words on this device wait to be sent';
-
-const write = async (page: Page, word: string, gloss = '') => {
-  const sheet = await openCompose(page);
-  await page.locator('#compose-word').fill(word);
-  await page.locator('#compose-gloss').fill(gloss);
-  return sheet;
-};
-
-const keep = async (page: Page, word: string, gloss = '') => {
-  const sheet = await write(page, word, gloss);
-  await sheet.getByRole('button', { name: /^keep$/i }).click();
-  await expect(sheet).toBeHidden();
-};
-
-const card = (page: Page, word: string) =>
-  page.locator('.entry', { hasText: word });
-
-const listOnServer = async (page: Page) => {
-  const answer = await fetch(`${APP_ORIGIN}/api/entries`, {
-    headers: { cookie: await sessionCookie(page) },
-  });
-  const { entries } = (await answer.json()) as {
-    entries: { word: string; saidAt: string }[];
-  };
-  return entries;
-};
-
-const wordsOnServer = async (page: Page) =>
-  (await listOnServer(page)).map(({ word }) => word);
-
-const expectOnServer = (page: Page, words: string[]) =>
-  expect.poll(() => wordsOnServer(page), AFTER_THE_LIMIT).toEqual(words);
-
-const itemsInOutbox = (page: Page) =>
-  page.evaluate(async () => {
-    const settle = <T>(request: IDBRequest<T>) =>
-      new Promise<T>((resolve, reject) => {
-        request.addEventListener('success', () => resolve(request.result));
-        request.addEventListener('error', () => reject(request.error));
-      });
-    const database = await settle(indexedDB.open('vocabu-outbox'));
-    const items = await settle<{ word?: string; state: string }[]>(
-      database.transaction('items').objectStore('items').getAll(),
-    );
-    database.close();
-    return items;
-  });
-
-const expectEmptyOutbox = (page: Page) =>
-  expect.poll(() => itemsInOutbox(page), AFTER_THE_LIMIT).toEqual([]);
-
-const deleteWaiting = async (page: Page, word: string) => {
-  await card(page, word).getByRole('button', { name: 'delete' }).click();
-  await page.getByRole('button', { name: 'Delete word' }).click();
-  await expect(card(page, word)).toHaveCount(0);
-};
-
-const endSessionOnServer = async (page: Page) => {
-  const cookie = await sessionCookie(page);
-  await fetch(`${APP_ORIGIN}/api/auth/logout`, {
-    method: 'POST',
-    headers: { cookie },
-  });
-};
-
-const pressSignOut = async (page: Page) => {
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-};
-
-const accountOf = async (page: Page) => {
-  await expect.poll(async () => (await readDevice(page)).email).toBeTruthy();
-  return (await readDevice(page)).email ?? '';
-};
 
 test.describe('keeping a word without a network', () => {
   test('the word is in the feed at once, and again after a restart', async ({
@@ -638,7 +579,9 @@ test.describe('signing out', () => {
     await openInApp(app, '/profile');
     await pressSignOut(app);
 
-    await expect(app.getByText('2 words were not sent yet')).toBeVisible();
+    await expect(
+      app.getByText('2 words or recordings were not sent yet'),
+    ).toBeVisible();
     await expect
       .poll(() =>
         app.evaluate(() => {

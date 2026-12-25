@@ -1,12 +1,10 @@
-import { OWNER_HEADER, hashOwner } from '~/shared/entry-owner';
 import type {
   EntryView,
   FeedEntryView,
   MediaView,
 } from '~/server/utils/entry-view';
-import type { UnsentWord, WordDraft } from '~/utils/outbox-store';
+import type { Recording, UnsentWord, WordDraft } from '~/utils/outbox-store';
 
-const SEND_LIMIT_MS = 10_000;
 const ROUND_WAIT_MS = 10_000;
 const ROUND_INTERVAL_MS = 30_000;
 
@@ -15,30 +13,21 @@ interface CreationAnswer {
   media: MediaView | null;
 }
 
-const outbox = createOutboxStore();
-
 export const waitingWords = shallowRef<UnsentWord[]>([]);
 export const discardedIds = shallowRef<string[]>([]);
 
 const handledHere = new Set<string>();
-
-const readOwner = async () => (await readKeptAccount())?.email ?? null;
 
 const isCreationAnswer = (answer: unknown): answer is CreationAnswer => {
   const entry = (answer as Partial<CreationAnswer> | null)?.entry;
   return typeof entry?.id === 'string' && typeof entry.createdAt === 'string';
 };
 
-const createHeaders = async (
-  owner: string | null,
-): Promise<Record<string, string>> =>
-  owner === null ? {} : { [OWNER_HEADER]: await hashOwner(owner) };
-
 const requestCreation = async (
   { id, word, gloss, story, sid, saidAt }: WordDraft,
   owner: string | null,
 ): Promise<CreationAnswer> => {
-  const headers = await createHeaders(owner);
+  const headers = await createOwnerHeaders(owner);
   return keepWordChange(
     async () => {
       const answer = await withTimeLimit(SEND_LIMIT_MS, (signal) =>
@@ -81,7 +70,7 @@ const createWord = async (item: UnsentWord) => {
 };
 
 const deleteWord = async (id: string, owner: string | null) => {
-  const headers = await createHeaders(owner);
+  const headers = await createOwnerHeaders(owner);
   const answer = await withTimeLimit(SEND_LIMIT_MS, (signal) =>
     $fetch<unknown>(`/api/entries/${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -93,14 +82,14 @@ const deleteWord = async (id: string, owner: string | null) => {
   if (answer) throw new ForeignAnswerError();
 };
 
-const hideEverywhere = async (id: string) => {
+export const hideEverywhere = async (id: string) => {
   handledHere.add(id);
   useEntryRemoval().notifyRemoved(id);
   await forgetWord(id);
 };
 
 const sender = createOutboxSender({
-  outbox,
+  outbox: deviceOutbox,
   createWord,
   deleteWord,
   onDeleted: hideEverywhere,
@@ -109,10 +98,11 @@ const sender = createOutboxSender({
 export const forgetWaitingWords = () => {
   waitingWords.value = [];
   discardedIds.value = [];
+  showRecordings([]);
 };
 
 const refreshList = async (owner: string) => {
-  const items = await outbox.list(owner);
+  const items = await deviceOutbox.list(owner);
   if (readDeviceSession() !== 'in' || (await readOwner()) !== owner) return;
   const unsent = items.filter(isUnsent);
   const ids = new Set(items.map(({ id }) => id));
@@ -121,16 +111,22 @@ const refreshList = async (owner: string) => {
   );
   waitingWords.value = unsent.sort((a, b) => b.keptAt.localeCompare(a.keptAt));
   discardedIds.value = items
-    .filter((item) => !isUnsent(item))
+    .filter(({ state }) => state === 'discarded')
     .map(({ id }) => id);
+  showRecordings(items);
   if (hasVanished) void readFirstWords();
+};
+
+export const refreshOutbox = async () => {
+  const owner = await readOwner();
+  if (owner !== null) await refreshList(owner);
 };
 
 let isOwnerMissing = false;
 
 const findOwner = async () => {
   const known = await readOwner();
-  if (known !== null || !(await outbox.hasUnsent())) return known;
+  if (known !== null || !(await deviceOutbox.hasUnsent())) return known;
   await probeSession();
   const found = await readOwner();
   isOwnerMissing = found === null;
@@ -142,8 +138,11 @@ let isRetryDue = true;
 const retryRefused = async (owner: string) => {
   if (!isRetryDue) return;
   isRetryDue = false;
-  for (const item of await outbox.list(owner)) {
-    if (item.state === 'refused') await outbox.retry(item.id);
+  for (const item of await deviceOutbox.list(owner)) {
+    const { state } = item;
+    if (state === 'refused' || state === 'recording-refused') {
+      await deviceOutbox.retry(item.id);
+    }
   }
 };
 
@@ -181,7 +180,11 @@ const runRounds = async () => {
   } while (isRoundWanted);
 };
 
-const readAgainAfterFailure = () => {
+export const noteSent = () => {
+  hasSent = true;
+};
+
+export const readAgainAfterFailure = () => {
   const isNeeded = hasSent && wordsReading.value === 'failed';
   hasSent = false;
   if (isNeeded && readDeviceSession() === 'in') void readAllWords();
@@ -195,6 +198,7 @@ export const sendWaitingWords = (): Promise<void> => {
   round = runRounds().finally(() => {
     round = null;
     readAgainAfterFailure();
+    void sendRecordings();
   });
   return round;
 };
@@ -212,10 +216,15 @@ export const startSending = () => {
   const hasWork = () =>
     isOwnerMissing ||
     discardedIds.value.length > 0 ||
+    hasRecordingWork() ||
     waitingWords.value.some(({ state }) => state === 'waiting');
-  window.addEventListener('online', () => void sendWaitingWords());
+  const sendNow = () => {
+    tryRecordingsNow();
+    void sendWaitingWords();
+  };
+  window.addEventListener('online', sendNow);
   document.addEventListener('visibilitychange', () => {
-    if (isVisible()) void sendWaitingWords();
+    if (isVisible()) sendNow();
   });
   setInterval(() => {
     if (isVisible() && hasWork()) void sendWaitingWords();
@@ -246,27 +255,98 @@ const confirmAuthor = async (author: Author): Promise<string | null> => {
   return present ?? (await identifyAuthor()).owner;
 };
 
-const keepOnDevice = async (draft: WordDraft, owner: string) => {
+export interface NewRecording {
+  mediaId: string;
+  file: File;
+}
+
+type KeepRefusal = 'no-room' | 'blocked';
+
+export class NotKeptError extends Error {
+  reason: KeepRefusal;
+
+  constructor(reason: KeepRefusal) {
+    super(`the device did not keep the recording: ${reason}`);
+    this.name = 'NotKeptError';
+    this.reason = reason;
+  }
+}
+
+const describeRecording = async ({
+  mediaId,
+  file,
+}: NewRecording): Promise<Recording> => ({
+  mediaId,
+  kind: file.type.startsWith('video/') ? 'video' : 'audio',
+  type: file.type,
+  sizeBytes: file.size,
+  durationSec: (await readMp4DurationSec(file)) ?? null,
+  key: null,
+  lastAttachAt: null,
+  reason: null,
+});
+
+const addWithRoom = async (item: UnsentWord, file: File | null) => {
   try {
-    await outbox.add({
+    await deviceOutbox.add(item, file);
+  } catch (error) {
+    if (!isQuotaError(error)) throw error;
+    await giveMomentsUpForWords();
+    await deviceOutbox.add(item, file);
+  }
+};
+
+const keepOnDevice = async (
+  draft: WordDraft,
+  owner: string,
+  added: NewRecording | null,
+): Promise<KeepRefusal | null> => {
+  try {
+    const recording = added ? await describeRecording(added) : null;
+    const item: UnsentWord = {
       ...draft,
       state: 'waiting',
       owner,
       keptAt: new Date().toISOString(),
       lastCreationAt: null,
-    });
-    return true;
+      recording,
+    };
+    await addWithRoom(item, added?.file ?? null);
+    return null;
   } catch (error) {
     console.error('[outbox] the device did not keep the word', error);
-    return false;
+    const isFull = isQuotaError(error) || error instanceof NoRoomError;
+    return isFull ? 'no-room' : 'blocked';
   }
 };
 
-export const keepNewWord = async (draft: WordDraft, author: Author) => {
-  const owner = await confirmAuthor(author);
-  if (owner === null || !(await keepOnDevice(draft, owner))) {
+const createDirectly = async (
+  draft: WordDraft,
+  owner: string | null,
+  refusal: KeepRefusal | null,
+) => {
+  try {
     await requestCreation(draft, owner);
-    return;
+  } catch (error) {
+    const hasAnswer = readFailure(error).status !== undefined;
+    if (hasAnswer || refusal === null) throw error;
+    throw new NotKeptError(refusal);
+  }
+};
+
+type KeptPlace = 'device' | 'server';
+
+export const keepNewWord = async (
+  draft: WordDraft,
+  author: Author,
+  added: NewRecording | null = null,
+): Promise<KeptPlace> => {
+  const owner = await confirmAuthor(author);
+  const refusal =
+    owner === null ? 'blocked' : await keepOnDevice(draft, owner, added);
+  if (owner === null || refusal !== null) {
+    await createDirectly(draft, owner, added ? refusal : null);
+    return 'server';
   }
   void navigator.storage?.persist?.();
   try {
@@ -275,12 +355,34 @@ export const keepNewWord = async (draft: WordDraft, author: Author) => {
     console.error('[outbox] the kept word cannot be shown yet', error);
   }
   void sendWaitingWords();
+  return 'device';
+};
+
+export const deleteEarlierTry = async (
+  id: string,
+  { owner }: Author,
+  triedAt: number,
+) => {
+  if (owner !== null) {
+    try {
+      await deviceOutbox.noteDeletion({ id, owner, lastCreationAt: triedAt });
+      await hideEverywhere(id);
+      await refreshList(owner);
+      void sendWaitingWords();
+      return;
+    } catch (error) {
+      console.error('[outbox] the deletion was not noted', error);
+    }
+  }
+  await requestDeletion(id);
 };
 
 const discardWaitingWord = async (id: string): Promise<boolean> => {
-  if (!(await outbox.discard(id))) return false;
+  if (!(await deviceOutbox.discard(id))) return false;
+  stopUpload(id);
   await hideEverywhere(id);
   waitingWords.value = waitingWords.value.filter((item) => item.id !== id);
+  ownRecordings.value = ownRecordings.value.filter((item) => item.id !== id);
   void sendWaitingWords();
   return true;
 };
@@ -312,13 +414,13 @@ export const requestDeletion = async (id: string): Promise<DeleteOutcome> => {
 };
 
 export const retryWaitingWord = async (id: string) => {
-  await outbox.retry(id);
+  await deviceOutbox.retry(id);
   await sendWaitingWords();
 };
 
 export const hasUnsentWords = async () => {
   try {
-    return await outbox.hasUnsent();
+    return await deviceOutbox.hasUnsent();
   } catch (error) {
     console.error('[outbox] the waiting words cannot be read', error);
     return false;
@@ -326,7 +428,7 @@ export const hasUnsentWords = async () => {
 };
 
 const countUnsent = async (owner: string) =>
-  (await outbox.list(owner)).filter(isUnsent).length;
+  (await deviceOutbox.list(owner)).filter(isNotOnServer).length;
 
 export interface UnsentWords {
   owner: string;
@@ -337,7 +439,7 @@ export const sendBeforeSignOut = async (): Promise<UnsentWords | null> => {
   try {
     const owner = await readOwner();
     if (owner === null || (await countUnsent(owner)) === 0) return null;
-    await waitAtMost(sendWaitingWords(), ROUND_WAIT_MS);
+    await waitAtMost(sendWaitingWords().then(sendRecordings), ROUND_WAIT_MS);
     const count = await countUnsent(owner);
     return count === 0 ? null : { owner, count };
   } catch (error) {
@@ -348,7 +450,8 @@ export const sendBeforeSignOut = async (): Promise<UnsentWords | null> => {
 
 export const deleteUnsentWords = async (owner: string): Promise<boolean> => {
   try {
-    await outbox.removeUnsent(owner);
+    await deviceOutbox.removeUnsent(owner);
+    stopAllUploads();
     return true;
   } catch (error) {
     console.error('[outbox] the waiting words were not removed', error);

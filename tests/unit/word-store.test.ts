@@ -257,6 +257,29 @@ describe.each([
     });
   });
 
+  test('a late removal does not touch the recording that replaced it', async () => {
+    await fill(store, [createWord(1, { media: MOMENT })]);
+    const { epoch } = await store.readCopy();
+
+    await store.removeMoment('id-01', epoch, 'another');
+    expect((await store.readWord('id-01'))?.media).toEqual(MOMENT);
+
+    await store.removeMoment('id-01', epoch, MOMENT.mediaId);
+    expect((await store.readWord('id-01'))?.media).toBeNull();
+  });
+
+  test('a recording that was sent does not replace its own ready state', async () => {
+    const sent = { ...MOMENT, status: 'processing' } as MediaView;
+    await fill(store, [createWord(1), createWord(2, { media: MOMENT })]);
+    const { epoch } = await store.readCopy();
+
+    await store.showMoment('id-01', sent, epoch);
+    await store.showMoment('id-02', sent, epoch);
+
+    expect((await store.readWord('id-01'))?.media).toEqual(sent);
+    expect((await store.readWord('id-02'))?.media).toEqual(MOMENT);
+  });
+
   test('a single word does not enter an incomplete copy', async () => {
     await fill(store, newestFirst(8, 9), true);
     await store.writeReadWord(createWord(1), await store.readCopy());

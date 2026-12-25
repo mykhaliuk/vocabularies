@@ -20,6 +20,7 @@ const createItem = (id: string, minute: number): UnsentWord => ({
   owner: OWNER,
   keptAt: `2026-01-02T10:0${minute}:00.000Z`,
   lastCreationAt: null,
+  recording: null,
 });
 
 const failure = (status?: number, code?: string) =>

@@ -2,6 +2,7 @@ import { and, eq, ne } from 'drizzle-orm';
 import { entries } from '~/db/schema/entries';
 import { media } from '~/db/schema/media';
 import {
+  contentTypeMatchesKey,
   derivedKeys,
   mintMediaId,
   mintOriginalKey,
@@ -55,15 +56,10 @@ export interface MintedSlot {
 const kindOfContentType = (contentType: string): MediaKind =>
   contentType.startsWith('video/') ? 'video' : 'audio';
 
-// The single enforcement point for the videoUpload capability: every upload
-// slot is minted here, so the rest of the pipeline stays role-agnostic.
-export const mintUploadSlot = async (
+const requireUploadRight = (
   user: AuthUser,
   input: UploadSlotInput,
-  target: SlotTarget = {},
-): Promise<MintedSlot> => {
-  const entryId = target.entryId ?? null;
-  const pendingEntryId = target.pendingEntryId ?? null;
+): MediaKind => {
   const kind = kindOfContentType(input.contentType);
   if (kind === 'video' && !user.entitlements.videoUpload) {
     throw new DomainError(
@@ -72,37 +68,48 @@ export const mintUploadSlot = async (
     );
   }
 
-  // Transport validates sizeBytes against the absolute ceiling, which is a
-  // shape check; the plan's own cap is a business rule and belongs here. Today
-  // every plan carries the ceiling, so this never fires — but slot.maxBytes is
-  // reported FROM the plan, and reporting a cap the server would not accept is
-  // exactly the contract drift that appears the day the numbers diverge.
   if (input.sizeBytes > user.entitlements.maxUploadBytes) {
     throw new DomainError(
       DOMAIN_ERROR_CODES.uploadTooLarge,
       `upload exceeds the ${user.entitlements.maxUploadBytes} byte limit`,
     );
   }
+  return kind;
+};
 
-  const mediaId = mintMediaId();
-  const key = mintOriginalKey(user.id, mediaId, input.contentType);
-  // Presign before the insert: a signing failure then leaves no orphan row.
-  let uploadUrl;
+const signUpload = async (
+  user: AuthUser,
+  input: UploadSlotInput,
+  { mediaId, key }: { mediaId: string; key: string },
+): Promise<UploadSlot> => {
   try {
-    uploadUrl = await presignPut(key, input.contentType, {
+    const uploadUrl = await presignPut(key, input.contentType, {
       kind: 'originals',
       ttlSec: UPLOAD_TTL_SEC,
       contentLength: input.sizeBytes,
     });
+    const { maxUploadBytes: maxBytes } = user.entitlements;
+    return { mediaId, key, uploadUrl, maxBytes };
   } catch (error) {
-    // Missing originals bucket / bad creds is an availability problem, not
-    // a client error.
     console.error('[domain.media] presign failed', { key, error });
     throw new DomainError(
       DOMAIN_ERROR_CODES.storageUnavailable,
       'storage unavailable',
     );
   }
+};
+
+export const mintUploadSlot = async (
+  user: AuthUser,
+  input: UploadSlotInput,
+  target: SlotTarget = {},
+): Promise<MintedSlot> => {
+  const entryId = target.entryId ?? null;
+  const pendingEntryId = target.pendingEntryId ?? null;
+  const kind = requireUploadRight(user, input);
+  const mediaId = mintMediaId();
+  const key = mintOriginalKey(user.id, mediaId, input.contentType);
+  const slot = await signUpload(user, input, { mediaId, key });
 
   const db = useDb();
   const [row] = await db
@@ -118,15 +125,51 @@ export const mintUploadSlot = async (
     .returning();
   if (!row) throw new Error('[domain.media] insert returned no row');
 
-  return {
-    slot: {
-      mediaId,
-      key,
-      uploadUrl,
-      maxBytes: user.entitlements.maxUploadBytes,
-    },
-    row,
-  };
+  return { slot, row };
+};
+
+export const bindUploadOnce = async (
+  user: AuthUser,
+  input: UploadSlotInput,
+  { mediaId, entryId }: { mediaId: string; entryId: string },
+): Promise<{ media: MediaRow; upload: UploadSlot | null }> => {
+  const kind = requireUploadRight(user, input);
+  const originalKey = mintOriginalKey(user.id, mediaId, input.contentType);
+  const db = useDb();
+  await db.transaction(async (tx) => {
+    await tx
+      .select({ id: entries.id })
+      .from(entries)
+      .where(eq(entries.id, entryId))
+      .for('key share');
+    await tx
+      .insert(media)
+      .values({ id: mediaId, entryId, ownerId: user.id, kind, originalKey })
+      .onConflictDoNothing();
+  });
+  const [row] = await db
+    .select()
+    .from(media)
+    .where(
+      and(
+        eq(media.id, mediaId),
+        eq(media.ownerId, user.id),
+        eq(media.entryId, entryId),
+      ),
+    )
+    .limit(1);
+  if (!row || !contentTypeMatchesKey(row.originalKey, input.contentType)) {
+    throw new DomainError(
+      DOMAIN_ERROR_CODES.entryMomentConflict,
+      'entry already has a moment',
+    );
+  }
+  if (row.confirmedAt !== null || row.status !== 'processing') {
+    return { media: row, upload: null };
+  }
+  const key = row.originalKey;
+  const upload = await signUpload(user, input, { mediaId, key });
+  return { media: row, upload };
 };
 
 export const getOwnMedia = async (

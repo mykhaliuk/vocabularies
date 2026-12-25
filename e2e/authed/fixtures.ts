@@ -288,3 +288,24 @@ export const test = base.extend<AuthedFixtures>({
 });
 
 export { expect };
+
+interface FullDevice {
+  refusedFiles: number;
+}
+
+export const countRefusedFiles = (page: Page) =>
+  page.evaluate(() => (window as unknown as FullDevice).refusedFiles);
+
+export const fillDevice = (page: Page) =>
+  page.addInitScript(() => {
+    const device = window as unknown as FullDevice;
+    device.refusedFiles = 0;
+    const { put } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (this.name === 'files') {
+        device.refusedFiles += 1;
+        throw new DOMException('full', 'QuotaExceededError');
+      }
+      return put.call(this, value, key);
+    };
+  });

@@ -260,6 +260,7 @@ export const useWordSync = () => {
   watch([wordsVersion, wordsReading], () => {
     if (wordsReading.value !== 'running') void copyMoments();
   });
+  watch(wordsVersion, () => void forgetSettledRecordings());
 
   onMounted(async () => {
     shells += 1;

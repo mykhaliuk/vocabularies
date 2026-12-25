@@ -58,7 +58,9 @@ conflict (the primary key and the one recording per word), and reads the row wit
 | own, bound to this entry, confirmed or settled | the row, `upload: null` |
 | anything else: the entry has another recording, or the id is somebody's | 409 `ENTRY_MOMENT_CONFLICT`, which exists |
 
-The new address signs the type and the size of the request; a type that does not fit the extension of the key is a 400.
+The insert first locks the entry for a key share, in the order in which a replacement takes its locks, so the two cannot block each other.
+
+The new address signs the type and the size of the request; a type that does not fit the extension of the key is a conflict too.
 
 Without `mediaId` the route works as before: the edit form replaces on purpose, and its upload takes the word when it is ready. So a waiting
 recording never replaces one that the word has, and one that is added on purpose on any device wins (D5).
@@ -162,7 +164,8 @@ Each step reads its item again. The key comes from the answer. The item keeps it
 | `ENTRY_NOT_FOUND` at attach | the word is gone: remove the item and the file, and the word from the copy |
 | `MEDIA_NOT_FOUND` at confirm | read the word. Gone: as above. Another recording: 'recording-refused'. None: it was removed on purpose, remove the item and the file |
 | `VIDEO_UPLOAD_FORBIDDEN`, `UPLOAD_TOO_LARGE`, `ENTRY_MOMENT_CONFLICT`, another code of the app, a 400 at attach | 'recording-refused' with the reason |
-| The bucket refuses the PUT with a 4xx | confirm, because it can be stored already. A 400 → 'recording-refused' |
+| The bucket refuses the PUT with a 4xx | confirm, because it can be stored already. A 400 → 'recording-refused'. A refused address can be an expired one, so its first refusal only waits |
+| 408, 429 or `RequestTimeout` of the bucket | this recording waits, go on with the next one |
 | A 400 at confirm after a PUT that succeeded | 'recording-refused' |
 | The connection breaks during the PUT, or the bucket answers 5xx | this recording waits, go on with the next one |
 | The file is not in the store | 'recording-refused', reason `lost` |
@@ -172,7 +175,7 @@ Another 4xx waits, as in S4. A 401 leaves the private screen as S4 does. A 'reco
 recording leaves the kept word, if the word still has this one.
 
 **Tries.** The wait belongs to one recording, so a video that never ends does not hold a short audio. After a failed try the next one comes after
-30 seconds, then 1, 2, 4, 8 and at most 10 minutes. The network that returns, the return to the app, a new start and "try again" end the wait. Each
+30 seconds, then 1, 2, 4, 8 and at most 10 minutes. The network that returns, the return to the app, a new start and "try again" end the wait, also when they come during a try that then fails. Each
 try sends the whole file, often over a mobile network, and the server allows 20 attaches in 10 minutes. Refused recordings are tried once more at each
 start.
 
@@ -239,8 +242,8 @@ the person can stay. The question and the line on the sign-in screen say "words 
   open for the whole upload.
 - [The browser cannot play the original, for example an AMR file or HEVC outside Apple devices] → the message of decision 8.
 - [A recording that was uploaded but not confirmed stays in the bucket when the word is deleted] → as today.
-- [Safari can stop a sound whose file was deleted from the database] → not measured; task 5.3 measures it before the removal is written. If it stops, the
-  removal waits until the player lets the file go.
+- [Safari could stop a sound whose file was deleted from the database] → measured on 2026-12-25 in Safari of the iPhone simulator (iOS 26.5): an audio
+  and a video went on, could be moved and started again after the deletion. The file goes at once.
 - [Between "ready" and the copy of S3 the recording needs the network] → the copy starts at the same moment.
 
 ## Migration Plan

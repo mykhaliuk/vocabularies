@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { expect } from './fixtures';
+import { sessionCookie } from './unreliable-app';
+import { APP_ORIGIN } from './unreliable-server';
 import type { Page } from '@playwright/test';
 
 const readAsset = (name: string) =>
@@ -102,8 +104,27 @@ export const addMomentElsewhere = async (
   return { entryId: entry.id, mediaId: upload.mediaId };
 };
 
+export const attachElsewhere = async (
+  page: Page,
+  entryId: string,
+  file: MomentFile = TONE,
+) => {
+  const attached = await page.request.post(
+    `${APP_ORIGIN}/api/entries/${entryId}/media`,
+    {
+      data: declarationOf(file),
+      headers: { cookie: await sessionCookie(page) },
+    },
+  );
+  expect(attached.status()).toBe(201);
+  const { upload } = (await attached.json()) as { upload: UploadSlot };
+  await sendFile(page, upload, file);
+  return upload.mediaId;
+};
+
 export const momentOf = async (page: Page, entryId: string) => {
   const answer = await page.request.get(`/api/entries/${entryId}`);
+  expect(answer.status()).toBe(200);
   const { media } = (await answer.json()) as {
     media: { mediaId: string } | null;
   };

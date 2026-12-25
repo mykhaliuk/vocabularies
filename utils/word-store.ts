@@ -1,6 +1,11 @@
 // The words of the person on their device (ADR-0024). The copy is disposable:
 // the server is the source of truth, and an erase can come at any moment.
-import { LimitError, atMost, createDeviceDatabase } from './device-database';
+import {
+  LimitError,
+  atMost,
+  createDeviceDatabase,
+  isQuotaError,
+} from './device-database';
 import type { DBSchema } from 'idb';
 import type { DiskTransaction, Mode } from './device-database';
 import type { MeResponse, PublicUser } from '~/server/utils/auth';
@@ -76,9 +81,6 @@ type Work<T> = (transaction: Transaction) => Promise<T>;
 interface Place {
   runTransaction: <T>(mode: Mode, work: Work<T>) => Promise<T>;
 }
-
-export const isQuotaError = (error: unknown) =>
-  (error as { name?: string } | null)?.name === 'QuotaExceededError';
 
 export const isOlderThan = (word: WordKey, other: WordKey) =>
   word.createdAt < other.createdAt ||
@@ -449,10 +451,19 @@ export const createWordStore = ({
       await transaction.writeWord({ ...kept, ...entry, media: kept.media });
     });
 
-  const removeMoment = (id: string, epoch: string) =>
+  const removeMoment = (id: string, epoch: string, mediaId?: string) =>
     applyChange(epoch, async (transaction) => {
       const kept = await transaction.readWord(id);
-      if (kept) await transaction.writeWord({ ...kept, media: null });
+      if (!kept) return;
+      if (mediaId !== undefined && kept.media?.mediaId !== mediaId) return;
+      await transaction.writeWord({ ...kept, media: null });
+    });
+
+  const showMoment = (id: string, media: MediaView, epoch: string) =>
+    applyChange(epoch, async (transaction) => {
+      const kept = await transaction.readWord(id);
+      if (!kept || kept.media?.mediaId === media.mediaId) return;
+      await transaction.writeWord({ ...kept, media });
     });
 
   const removeWord = (id: string, epoch: string) =>
@@ -515,6 +526,7 @@ export const createWordStore = ({
     addWord,
     changeWord,
     removeMoment,
+    showMoment,
     removeWord,
     noteChange,
     readAccount,

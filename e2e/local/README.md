@@ -45,13 +45,10 @@ That runs `infra:up` (OrbStack Postgres + MinIO) and then, under the local env,
    the landing show the plain message with no code field and no redirect,
 5. runs `compose.client.mjs` — the VKB-67 compose write path: a signed-in
    desktop jar composes a text-only word and one with a generated 1s WAV
-   fixture; both appear in the feed without a reload, and the voice entry is
-   polled to `ready` in place (counting the feed's own `/api/entries` GETs, so
-   the postedVersion → merge → poll-restart chain leaves evidence). The
-   free-tier video gate is exercised against the real server verdict
-   (403 `VIDEO_UPLOAD_FORBIDDEN` → the premium branch and sheet), never a
-   client guess. Needs MinIO and the inline (no-QStash) transcode path — both
-   part of the same `infra:up` local stack,
+   fixture; both appear in the feed without a reload, and the voice entry can be
+   played at once. The form states that videos are premium and opens the premium
+   sheet; the refusal of the server is covered by
+   `e2e/authed/waiting-recordings.spec.ts`,
 6. tears the dev server down.
 
 `helpers.mjs` holds the shared standalone-signal init script and the

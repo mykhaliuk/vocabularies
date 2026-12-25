@@ -2,9 +2,6 @@
 import { AlertCircle, Loader2, Mic, Video } from 'lucide-vue-next';
 import type { MediaView } from '~/server/utils/entry-view';
 
-// `variant` only reaches the ready players: the transient processing and
-// failed rows below are the same size everywhere, because they are a status
-// line rather than a thing you look at.
 const props = withDefaults(
   defineProps<{
     media: MediaView | null;
@@ -14,56 +11,64 @@ const props = withDefaults(
   { variant: 'inline' },
 );
 
-const isVideo = computed(() => props.media?.kind === 'video');
+const own = computed(() => recordingOf(props.entryId));
+const shown = computed(() => layRecording(props.entryId, props.media));
+const isVideo = computed(() => shown.value?.kind === 'video');
+const isReady = computed(() => shown.value?.status === 'ready');
+const isPlayable = computed(
+  () =>
+    isReady.value ||
+    (shown.value?.status === 'processing' &&
+      shown.value.mediaId === own.value?.recording.mediaId),
+);
 </script>
 
 <template>
-  <div v-if="media" class="media-block">
-    <!-- processing: the collapsed row's shape, with a spinner where the play
-         control will be. No play affordance is offered until it is real. -->
-    <div v-if="media.status === 'processing'" class="media-block__row">
-      <span class="media-block__slot">
-        <Loader2 :size="14" class="media-block__spin" aria-hidden="true" />
-      </span>
-      <span class="media-block__strip">
-        <Video v-if="isVideo" :size="15" aria-hidden="true" />
-        <Mic v-else :size="15" aria-hidden="true" />
-      </span>
-      <span class="media-block__dur">{{ $t('app.feed.normalizing') }}</span>
-    </div>
+  <div v-if="shown || own" class="media-block">
+    <template v-if="shown">
+      <FeedAudioPlayer
+        v-if="isPlayable && !isVideo"
+        :key="shown.mediaId"
+        :entry-id="entryId"
+        :media-id="shown.mediaId"
+        :peaks="shown.peaks"
+        :duration-sec="shown.durationSec"
+        :is-ready="isReady"
+        :variant="variant"
+      />
 
-    <!-- failed: one warm line, no error codes. There is deliberately no retry
-         control: a failed row is terminal server-side (recordMediaFailure), so
-         the only real way forward is a fresh upload. -->
-    <div v-else-if="media.status === 'failed'" class="media-block__failed">
-      <AlertCircle :size="17" aria-hidden="true" />
-      <p class="media-block__failed-text">
-        {{ isVideo ? $t('app.feed.videoFailed') : $t('app.feed.failed') }}
-      </p>
-    </div>
+      <FeedVideoPlayer
+        v-else-if="isPlayable"
+        :key="shown.mediaId"
+        :entry-id="entryId"
+        :media-id="shown.mediaId"
+        :duration-sec="shown.durationSec"
+        :width="shown.width"
+        :height="shown.height"
+        :is-ready="isReady"
+        :variant="variant"
+      />
 
-    <!-- ready audio: the real waveform player -->
-    <FeedAudioPlayer
-      v-else-if="media.status === 'ready' && !isVideo"
-      :key="media.mediaId"
-      :entry-id="entryId"
-      :media-id="media.mediaId"
-      :peaks="media.peaks"
-      :duration-sec="media.durationSec"
-      :variant="variant"
-    />
+      <div v-else-if="shown.status === 'processing'" class="media-block__row">
+        <span class="media-block__slot">
+          <Loader2 :size="14" class="media-block__spin" aria-hidden="true" />
+        </span>
+        <span class="media-block__strip">
+          <Video v-if="isVideo" :size="15" aria-hidden="true" />
+          <Mic v-else :size="15" aria-hidden="true" />
+        </span>
+        <span class="media-block__dur">{{ $t('app.feed.normalizing') }}</span>
+      </div>
 
-    <!-- ready video: collapsed row that expands into an inline frame -->
-    <FeedVideoPlayer
-      v-else-if="media.status === 'ready'"
-      :key="media.mediaId"
-      :entry-id="entryId"
-      :media-id="media.mediaId"
-      :duration-sec="media.durationSec"
-      :width="media.width"
-      :height="media.height"
-      :variant="variant"
-    />
+      <div v-else class="media-block__failed">
+        <AlertCircle :size="17" aria-hidden="true" />
+        <p class="media-block__failed-text">
+          {{ isVideo ? $t('app.feed.videoFailed') : $t('app.feed.failed') }}
+        </p>
+      </div>
+    </template>
+
+    <FeedRecordingMark v-if="own" :item="own" />
   </div>
 </template>
 

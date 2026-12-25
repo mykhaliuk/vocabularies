@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { confirmMediaUpload } from '~/server/domain/media';
+import { confirmMediaUpload, getOwnMedia } from '~/server/domain/media';
 import { requireUser } from '~/server/utils/auth';
+import { requireNamedOwner } from '~/server/utils/entry-owner';
 import { toHttpError } from '~/server/utils/http-errors';
 import {
   MAX_ORIGINAL_BYTES,
@@ -17,11 +18,19 @@ export default defineEventHandler(async (event) => {
   const { user } = await requireUser(event);
   const body = await readValidatedBody(event, (data) => Body.parse(data));
 
+  await requireNamedOwner(event, user);
+
   let parsed;
   try {
     parsed = parseOriginalKey(body.key, user.id);
   } catch {
     throw createError({ statusCode: 400, statusMessage: 'invalid media key' });
+  }
+
+  try {
+    await getOwnMedia(user.id, parsed.mediaId);
+  } catch (error) {
+    throw toHttpError(error);
   }
 
   let head;

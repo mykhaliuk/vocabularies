@@ -17,6 +17,9 @@ export class LimitError extends Error {
   }
 }
 
+export const isQuotaError = (error: unknown) =>
+  (error as { name?: string } | null)?.name === 'QuotaExceededError';
+
 export const atMost = <T>(
   operation: Promise<T>,
   limitMs: number,
@@ -34,7 +37,7 @@ interface DeviceDatabaseOptions<Schema extends DBSchema> {
   name: string;
   version: number;
   stores: StoreNames<Schema>[];
-  upgrade: (database: IDBPDatabase<Schema>) => void;
+  upgrade: (database: IDBPDatabase<Schema>, oldVersion: number) => void;
 }
 
 export const createDeviceDatabase = <Schema extends DBSchema>({
@@ -94,7 +97,8 @@ export const createDeviceDatabase = <Schema extends DBSchema>({
   ): Promise<T> => {
     try {
       return await tryTransaction(mode, work, durability);
-    } catch {
+    } catch (error) {
+      if (isQuotaError(error)) throw error;
       disconnect();
       return tryTransaction(mode, work, durability);
     }

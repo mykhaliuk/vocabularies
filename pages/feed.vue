@@ -202,7 +202,10 @@ const loadMore = async () => {
 // budget; a set that never changes still exhausts one and stops.
 const processingKey = computed(() =>
   visibleEntries.value
-    .filter((entry) => entry.media?.status === 'processing')
+    .filter(
+      ({ id, media }) =>
+        media?.status === 'processing' && !isHeldFromPolls(id, media.mediaId),
+    )
     .map((entry) => entry.id)
     .join(','),
 );

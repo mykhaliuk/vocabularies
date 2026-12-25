@@ -14,6 +14,8 @@ interface Fault {
   method: string | null;
   cutAfterBytes: number | null;
   isAnswerLost: boolean;
+  gate: Promise<void> | null;
+  answerGate: Promise<void> | null;
 }
 
 type Reachability = 'up' | 'down' | 'silent';
@@ -42,6 +44,7 @@ const readBody = async (answer: http.IncomingMessage) => {
 
 export const startUnreliableServer = async () => {
   let reachability: Reachability = 'up';
+  let lostAnswers = 0;
   const faults: Fault[] = [];
   const timers = new Set<NodeJS.Timeout>();
 
@@ -86,6 +89,12 @@ export const startUnreliableServer = async () => {
       { method: request.method, headers },
       (answer) => {
         later(() => {
+          if (fault?.isAnswerLost) {
+            lostAnswers += 1;
+            answer.resume();
+            response.destroy();
+            return;
+          }
           response.writeHead(answer.statusCode ?? 502, {
             ...answer.headers,
             ...CORS_HEADERS,
@@ -112,16 +121,15 @@ export const startUnreliableServer = async () => {
       { method, headers },
       (answer) => {
         const answerHeaders = { ...answer.headers };
-        // As Vercel sends it. Without it the browser reuses its own copy and
-        // hides a translation that is missing on the device.
         if (path.startsWith('/_i18n/')) {
           answerHeaders['cache-control'] = 'public, max-age=0, must-revalidate';
         }
         const hasAddresses = TEXT_WITH_ADDRESSES.test(
           answer.headers['content-type'] ?? '',
         );
-        later(async () => {
+        const reply = async () => {
           if (fault?.isAnswerLost) {
+            lostAnswers += 1;
             response.destroy();
             return;
           }
@@ -138,7 +146,10 @@ export const startUnreliableServer = async () => {
           }
           response.writeHead(answer.statusCode ?? 502, answerHeaders);
           response.end(body);
-        }, fault?.answerDelayMs ?? 0);
+        };
+        const send = () => later(reply, fault?.answerDelayMs ?? 0);
+        if (fault?.answerGate) void fault.answerGate.then(send);
+        else send();
       },
     );
     upstream.on('error', () => response.destroy());
@@ -168,6 +179,12 @@ export const startUnreliableServer = async () => {
         response.end('fault');
         return;
       }
+      if (fault?.gate) {
+        void fault.gate.then(() => {
+          if (!response.destroyed) forward(request, response, fault);
+        });
+        return;
+      }
       later(() => forward(request, response, fault), fault?.delayMs ?? 0);
     });
 
@@ -187,6 +204,8 @@ export const startUnreliableServer = async () => {
       method: null,
       cutAfterBytes: null,
       isAnswerLost: false,
+      gate: null,
+      answerGate: null,
       ...fault,
     });
   };
@@ -200,7 +219,6 @@ export const startUnreliableServer = async () => {
       reachability = 'down';
       disconnect();
     },
-    // Accepts each request and never answers, as a weak signal does.
     goSilent: () => {
       reachability = 'silent';
       disconnect();
@@ -208,8 +226,18 @@ export const startUnreliableServer = async () => {
     comeBack: () => {
       reachability = 'up';
     },
+    countLostAnswers: () => lostAnswers,
+    hold: (pattern: RegExp, method: string) => {
+      const { promise: gate, resolve } = Promise.withResolvers<void>();
+      addFault(pattern, { gate, method });
+      return resolve;
+    },
+    holdAnswer: (pattern: RegExp, method: string) => {
+      const { promise: answerGate, resolve } = Promise.withResolvers<void>();
+      addFault(pattern, { answerGate, method });
+      return resolve;
+    },
     delay: (pattern: RegExp, delayMs: number) => addFault(pattern, { delayMs }),
-    // The app server works at once; only its answer travels slowly.
     delayAnswer: (
       pattern: RegExp,
       answerDelayMs: number,

@@ -46,7 +46,7 @@ const {
 // kept word off the screen.
 const shown = shallowRef<EntryDetailResponse | null>(data.value ?? null);
 const entry = computed(() => shown.value?.entry ?? null);
-const media = computed(() => shown.value?.media ?? null);
+const media = computed(() => layRecording(entryId, shown.value?.media ?? null));
 
 const showKept = (kept: FeedEntryView | null | undefined) => {
   if (!kept || shown.value !== null || failure.value === 'gone') return;
@@ -173,8 +173,16 @@ const MEDIA_POLL_INTERVAL_MS = 4000;
 const MEDIA_POLL_MAX_ATTEMPTS = 75;
 const MEDIA_CHECK_TIMEOUT_MS = 10_000;
 
-const processingMediaId = computed(() =>
-  media.value?.status === 'processing' ? media.value.mediaId : null,
+const processingMediaId = computed(() => {
+  if (media.value?.status !== 'processing') return null;
+  const { mediaId } = media.value;
+  return isHeldFromPolls(entryId, mediaId) ? null : mediaId;
+});
+watch(
+  () => isDeviceAhead(entryId),
+  (isAhead) => {
+    if (!isAhead) void refresh();
+  },
 );
 
 const pollDisposal = new AbortController();
@@ -549,7 +557,6 @@ useHead(() => ({
         <!-- Inside the header stack, not below it: the voice is part of the
              word, not an attachment to it. -->
         <FeedMediaBlock
-          v-if="media"
           class="detail__media"
           :media="media"
           :entry-id="entry.id"

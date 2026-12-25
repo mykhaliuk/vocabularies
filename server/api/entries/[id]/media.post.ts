@@ -1,11 +1,13 @@
 import { z } from 'zod';
-import { attachEntryMedia } from '~/server/domain/entries';
+import { attachEntryMedia, attachWaitingMedia } from '~/server/domain/entries';
 import { requireUser } from '~/server/utils/auth';
+import { requireNamedOwner } from '~/server/utils/entry-owner';
 import { toMediaView } from '~/server/utils/entry-view';
 import { toHttpError } from '~/server/utils/http-errors';
 import {
   ALLOWED_MEDIA_CONTENT_TYPES,
   MAX_ORIGINAL_BYTES,
+  MEDIA_ID_PATTERN,
 } from '~/server/utils/media-key';
 import { checkMediaUploadRateLimit } from '~/server/utils/ratelimit';
 
@@ -17,6 +19,7 @@ const Body = z.object({
     ...string[],
   ]),
   sizeBytes: z.number().int().positive().max(MAX_ORIGINAL_BYTES),
+  mediaId: z.string().regex(MEDIA_ID_PATTERN).optional(),
 });
 
 export default defineEventHandler(async (event) => {
@@ -25,18 +28,21 @@ export default defineEventHandler(async (event) => {
     Params.parse(data),
   );
 
-  // Validated before the limit is spent, as POST /api/entries does: a 400
-  // must not charge the cap and answer a later real upload with a 429.
   const body = await readValidatedBody(event, (data) => Body.parse(data));
+
+  await requireNamedOwner(event, user);
 
   const allowed = await checkMediaUploadRateLimit(user.id);
   if (!allowed) {
     throw createError({ statusCode: 429, statusMessage: 'too many uploads' });
   }
 
+  const { mediaId, ...input } = body;
   let attached;
   try {
-    attached = await attachEntryMedia(user, id, body);
+    attached = mediaId
+      ? await attachWaitingMedia(user, id, input, mediaId)
+      : await attachEntryMedia(user, id, input);
   } catch (error) {
     throw toHttpError(error);
   }

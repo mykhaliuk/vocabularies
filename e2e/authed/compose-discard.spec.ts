@@ -1,25 +1,12 @@
 import { clickUntil, expect, openCompose, test } from './fixtures';
-import { TONE } from './moments';
-import { HAS_BUCKET } from './unreliable-server';
 import type { Page } from '@playwright/test';
-
-// The dismiss half of VKB-154. The upload phases need MinIO and are covered by
-// tests/unit/media-upload.test.ts instead; what runs here is everything a
-// discard does without storage — the confirm, and the delete that follows a
-// cancel while the entry is being created.
 
 const write = async (page: Page, word: string) => {
   await page.locator('#compose-word').fill(word);
 };
 
-const attachVoice = (page: Page) =>
-  page.locator('.compose input[type="file"]').setInputFiles(TONE);
-
 const confirmSheet = (page: Page) => page.locator('.discard--open');
 
-// Every interaction below goes through clickUntil paired with the effect that
-// proves the click landed (VKB-158): under load a click can fire before the
-// handler is attached, and a bare .click() then does nothing at all.
 const cancelUntilAsked = (page: Page) =>
   clickUntil(page.getByRole('button', { name: /^cancel$/i }), () =>
     expect(confirmSheet(page)).toBeVisible({ timeout: 1000 }),
@@ -28,13 +15,6 @@ const cancelUntilAsked = (page: Page) =>
 const discardUntilClosed = (page: Page) =>
   clickUntil(page.getByRole('button', { name: /^discard$/i }), () =>
     expect(page.locator('.compose--open')).toBeHidden({ timeout: 1000 }),
-  );
-
-const keepUntilSaving = (page: Page) =>
-  clickUntil(page.getByRole('button', { name: /^keep$/i }), () =>
-    expect(page.getByRole('button', { name: /keeping/i })).toBeVisible({
-      timeout: 1000,
-    }),
   );
 
 const countEntries = async (page: Page) => {
@@ -166,91 +146,5 @@ test.describe('dismissing the compose sheet (authed)', () => {
       'inert',
       '',
     );
-  });
-});
-
-test.describe('cancelling while a word with a recording is being created', () => {
-  test.skip(!HAS_BUCKET, 'needs the local bucket');
-  // page.route cannot see a request the service worker owns, and sw.js claims
-  // every same-origin /api/* (service-worker/sw.js).
-  test.use({ serviceWorkers: 'block' });
-
-  test('deletes the entry the server had already committed', async ({
-    authedPage,
-  }) => {
-    let createdId = '';
-    await authedPage.route('**/api/entries', async (route) => {
-      if (route.request().method() !== 'POST') {
-        await route.continue();
-        return;
-      }
-      const response = await route.fetch();
-      const body = await response.text();
-      createdId = (JSON.parse(body) as { entry: { id: string } }).entry.id;
-      // Held long enough for the cancel below to happen first.
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      await route.fulfill({ response, body });
-    });
-
-    await openCompose(authedPage);
-    await write(authedPage, 'bapple');
-    await attachVoice(authedPage);
-    await keepUntilSaving(authedPage);
-
-    await cancelUntilAsked(authedPage);
-    await discardUntilClosed(authedPage);
-
-    expect(createdId).not.toBe('');
-    await expect
-      .poll(
-        async () => {
-          const res = await authedPage.request.get(`/api/entries/${createdId}`);
-          return res.status();
-        },
-        { timeout: 15000 },
-      )
-      .toBe(404);
-  });
-
-  test('a word that lands mid-question does not answer it', async ({
-    authedPage,
-  }) => {
-    let createdId = '';
-    await authedPage.route('**/api/entries', async (route) => {
-      if (route.request().method() !== 'POST') {
-        await route.continue();
-        return;
-      }
-      const response = await route.fetch();
-      const body = await response.text();
-      createdId = (JSON.parse(body) as { entry: { id: string } }).entry.id;
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      await route.fulfill({ response, body });
-    });
-
-    await openCompose(authedPage);
-    await write(authedPage, 'landed-under-the-question');
-    await attachVoice(authedPage);
-    await keepUntilSaving(authedPage);
-    await cancelUntilAsked(authedPage);
-
-    // The keep completes here. It must not close the question, navigate, or
-    // decide on the user's behalf.
-    await authedPage.waitForTimeout(4000);
-    await expect(confirmSheet(authedPage)).toBeVisible();
-    await expect(authedPage).toHaveURL(/\/feed$/);
-
-    await discardUntilClosed(authedPage);
-
-    expect(createdId).not.toBe('');
-    await expect
-      .poll(
-        async () => {
-          const res = await authedPage.request.get(`/api/entries/${createdId}`);
-          return res.status();
-        },
-        { timeout: 15000 },
-      )
-      .toBe(404);
   });
 });

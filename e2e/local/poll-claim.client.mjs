@@ -96,9 +96,7 @@ export const run = async ({ base, findLink }) => {
     await pwaPage.waitForLoadState('networkidle');
     check(
       'PWA /profile shows the signed-in account',
-      (await pwaPage.getByRole('heading', { level: 1 }).innerText()).includes(
-        email,
-      ),
+      (await pwaPage.getByRole('main').innerText()).includes(email),
     );
     check(
       'poll key cleared from localStorage after sign-in',

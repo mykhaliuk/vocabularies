@@ -10,6 +10,7 @@ const props = withDefaults(
     mediaId: string;
     peaks: number[] | null;
     durationSec: number | null;
+    isReady: boolean;
     variant?: 'inline' | 'big';
   }>(),
   { variant: 'inline' },
@@ -20,6 +21,7 @@ const source = useMomentSource({
   entryId: props.entryId,
   mediaId: props.mediaId,
   kind: 'audio',
+  isReady: () => props.isReady,
 });
 
 // Both variants' numbers live in utils/media-metrics.ts, where a unit test
@@ -69,10 +71,17 @@ const playing = ref(false);
 const playedFraction = ref(0);
 const elementDurationSec = ref<number | undefined>();
 const failure = ref<MomentFailure | null>(null);
-const failureText = computed(() =>
-  failure.value === 'absent'
+const failureText = computed(() => {
+  if (!props.isReady) return t('app.feed.recording.playsLater');
+  return failure.value === 'absent'
     ? t('app.feed.momentNotHere')
-    : t('app.feed.playbackUnavailable'),
+    : t('app.feed.playbackUnavailable');
+});
+watch(
+  () => props.isReady,
+  () => {
+    failure.value = null;
+  },
 );
 
 const clipInset = computed(

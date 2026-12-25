@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { ref } from 'vue';
+import type { NewRecording } from '~/composables/useWaitingWords';
+import type { AttachRequest } from '~/composables/useWaitingRecordings';
 import type { WordDraft } from '~/utils/outbox-store';
 import {
   useMediaUpload,
   type ComposeInput,
 } from '../../composables/useMediaUpload';
-
-// The composable reads `ref`, `$fetch` and `XMLHttpRequest` off the global
-// scope (Nuxt auto-imports plus the browser), so the harness installs them
-// before any test constructs it.
 
 interface RecordedCall {
   method: string;
@@ -23,7 +21,7 @@ const OTHER_ENTRY_ID = '9c858901-8a57-4791-81fe-4c455b099bc9';
 const SLOT = {
   uploadUrl: UPLOAD_URL,
   key: 'originals/abc',
-  mediaId: 'media-1',
+  mediaId: 'slot-media',
   maxBytes: 1000,
 };
 const OTHER_SLOT = {
@@ -34,17 +32,12 @@ const OTHER_SLOT = {
 
 const requests: RecordedCall[] = [];
 const failing = new Set<string>();
-// A PUT answered with a non-2xx status and an S3/R2 error body, as opposed to
-// `failing`, which drops the connection before any answer arrives.
 const refusals = new Map<string, { status: number; body: string }>();
 const phaseTrail: string[] = [];
 let watched: { value: string } | null = null;
 let contentTypeSent = '';
 let uploadStatus = 200;
 
-// Parks a request mid-flight so a phase can be cancelled while it is the
-// current one. Gates queue per url — each call takes the next one — so two
-// overlapping runs can be parked and released independently.
 const gates = new Map<string, Promise<void>[]>();
 const releases = new Map<string, (() => void)[]>();
 const heldUploads = new Set<string>();
@@ -72,8 +65,6 @@ const sequence = () => requests.map((call) => `${call.method} ${call.url}`);
 const callTo = (url: string) => requests.find((call) => call.url === url);
 const bodyOf = (url: string) => callTo(url)?.body;
 
-// Sampled as each request goes out, so the phase ORDER is asserted rather
-// than just the final value.
 const samplePhase = () => {
   const current = watched?.value ?? '';
   if (current !== phaseTrail[phaseTrail.length - 1]) phaseTrail.push(current);
@@ -92,8 +83,7 @@ const fakeFetch = async (url: string, options: Record<string, unknown>) => {
   if (gate !== undefined) await gate;
   if (failing.has(url)) throw new Error(`refused ${url}`);
   if (url === '/api/entries') {
-    const body = options.body as { media?: unknown };
-    return { entry: { id: ENTRY_ID }, upload: body.media ? SLOT : null };
+    return { entry: { id: ENTRY_ID }, media: null, upload: null };
   }
   if (url === `/api/entries/${OTHER_ENTRY_ID}/media`) {
     return { upload: OTHER_SLOT };
@@ -159,7 +149,6 @@ globals.ref = ref;
 globals.$fetch = fakeFetch;
 globals.XMLHttpRequest = FakeXhr;
 
-// What each accepted answer tells the store of the device.
 const kept: string[] = [];
 globals.keepWordChange = async (
   send: () => Promise<unknown>,
@@ -169,24 +158,62 @@ globals.keepWordChange = async (
   const store = {
     addWord: ({ id }: { id: string }) => kept.push(`add ${id}`),
     noteChange: () => kept.push('note'),
+    showMoment: (id: string, media: { mediaId: string }) =>
+      kept.push(`show ${id} ${media.mediaId}`),
   };
   keep(store, answer, 'epoch');
   return answer;
 };
 
+class NotKeptError extends Error {
+  reason = 'no-room';
+}
+
+const MOMENT = { mediaId: 'draftmedia', status: 'processing' };
+const ANN = { owner: 'ann@example.com', revision: 1 };
 const drafts: WordDraft[] = [];
+const recordings: (NewRecording | null)[] = [];
 const authors: unknown[] = [];
+const earlierTries: { id: string; triedAt: number }[] = [];
+const attachRequests: AttachRequest[] = [];
 const waiting = new Set<string>();
 let keepFailure: Error | null = null;
+let isDeviceFull = false;
+let isConfirmedAlready = false;
 let onKeep = () => {};
+globals.NotKeptError = NotKeptError;
 globals.toLocalDay = () => '2026-01-02';
-globals.identifyAuthor = async () => 'the author at the opening';
-globals.keepNewWord = async (draft: WordDraft, author: unknown) => {
+globals.identifyAuthor = async () => ANN;
+globals.keepNewWord = async (
+  draft: WordDraft,
+  author: unknown,
+  added: NewRecording | null,
+) => {
   drafts.push(draft);
   authors.push(author);
+  recordings.push(added);
+  samplePhase();
   onKeep();
   if (keepFailure) throw keepFailure;
+  if (isDeviceFull) {
+    await fakeFetch('/api/entries', { method: 'POST' });
+    return 'server';
+  }
   waiting.add(draft.id);
+  return 'device';
+};
+globals.showOwnMoment = async (id: string, media: { mediaId: string }) => {
+  kept.push(`show ${id} ${media.mediaId}`);
+};
+globals.attachRecording = async (request: AttachRequest) => {
+  attachRequests.push(request);
+  const { upload } = await fakeFetch(`/api/entries/${request.id}/media`, {
+    method: 'POST',
+  });
+  return { upload: isConfirmedAlready ? null : upload, media: MOMENT };
+};
+globals.deleteEarlierTry = async (id: string, _: unknown, triedAt: number) => {
+  earlierTries.push({ id, triedAt });
 };
 globals.requestDeletion = async (id: string) => {
   if (waiting.delete(id)) return 'deleted';
@@ -194,8 +221,34 @@ globals.requestDeletion = async (id: string) => {
   return 'deleted';
 };
 
+const realRandomUUID = crypto.randomUUID.bind(crypto);
+let firstIds: string[] = [];
+crypto.randomUUID = () =>
+  (firstIds.shift() ?? realRandomUUID()) as ReturnType<
+    typeof crypto.randomUUID
+  >;
+
+const openForm = () => {
+  const upload = useMediaUpload();
+  upload.startDraft();
+  return upload;
+};
+
+const openOnFullDevice = () => {
+  isDeviceFull = true;
+  return openForm();
+};
+
+const reopen = (upload: ReturnType<typeof useMediaUpload>) => {
+  upload.reset();
+  firstIds = [ENTRY_ID, 'draft-media'];
+  upload.startDraft();
+};
+
 const audioFile = () =>
   new File(['0123456789'], 'clip.webm', { type: 'audio/webm' });
+
+const CLIP = audioFile();
 
 const composeInput = (overrides: Partial<ComposeInput> = {}): ComposeInput => ({
   word: 'bapple',
@@ -209,6 +262,12 @@ const composeInput = (overrides: Partial<ComposeInput> = {}): ComposeInput => ({
 
 beforeEach(() => {
   drafts.length = 0;
+  recordings.length = 0;
+  earlierTries.length = 0;
+  attachRequests.length = 0;
+  isDeviceFull = false;
+  isConfirmedAlready = false;
+  firstIds = [ENTRY_ID, 'draft-media'];
   authors.length = 0;
   waiting.clear();
   keepFailure = null;
@@ -257,7 +316,8 @@ describe('a word without media', () => {
         saidAt: '2026-01-02',
       },
     ]);
-    expect(authors).toEqual(['the author at the opening']);
+    expect(authors).toEqual([ANN]);
+    expect(recordings).toEqual([null]);
     expect(result).toEqual({ entryId: id });
     expect(sequence()).toEqual([]);
   });
@@ -275,6 +335,7 @@ describe('a word without media', () => {
     const [first, second, changed] = drafts.map(({ id }) => id);
     expect(second).toBe(first);
     expect(changed).not.toBe(first);
+    expect(earlierTries.map(({ id }) => id)).toEqual([first ?? '']);
   });
 
   test('gets a new id with each opening of the form', async () => {
@@ -300,24 +361,129 @@ describe('a word without media', () => {
     expect(waiting.size).toBe(0);
     expect(sequence()).toEqual([]);
   });
+});
 
-  test('stays one word when the file is removed after a failed upload', async () => {
-    const upload = useMediaUpload();
-    upload.startDraft();
-    failing.add(UPLOAD_URL);
-    await upload.submit(composeInput({ file: audioFile() }), NEW);
-    upload.swap();
+const ATTACH_URL = `/api/entries/${ENTRY_ID}/media`;
 
-    const result = await upload.submit(composeInput(), NEW);
+describe('a word with a recording', () => {
+  const NEW = { entryId: undefined };
+
+  test('is kept with its file, without a request', async () => {
+    const upload = openForm();
+
+    const result = await upload.submit(composeInput({ file: CLIP }), NEW);
 
     expect(result).toEqual({ entryId: ENTRY_ID });
-    expect(drafts).toEqual([]);
+    expect(recordings).toEqual([{ mediaId: 'draftmedia', file: CLIP }]);
+    expect(sequence()).toEqual([]);
+    expect(upload.phase.value).toBe('done');
+  });
+
+  test('says why it stays open when neither the device nor the network took it', async () => {
+    const upload = openForm();
+    keepFailure = new NotKeptError();
+
+    expect(await upload.submit(composeInput({ file: CLIP }), NEW)).toBeNull();
+
+    expect(upload.phase.value).toBe('error');
+    expect(upload.errorCode.value).toBe('no-room');
+  });
+
+  test('leaves nothing behind when it is discarded after a lost answer', async () => {
+    const upload = openForm();
+    keepFailure = new NotKeptError();
+    await upload.submit(composeInput({ file: CLIP }), NEW);
+
+    upload.cancel();
+    await tick();
+
+    expect(earlierTries.map(({ id }) => id)).toEqual([ENTRY_ID]);
+  });
+
+  test('leaves nothing behind when its file was put away before the discard', async () => {
+    const upload = openForm();
+    keepFailure = new NotKeptError();
+    await upload.submit(composeInput({ file: CLIP }), NEW);
+    upload.swap();
+
+    upload.cancel();
+    await tick();
+
+    expect(earlierTries.map(({ id }) => id)).toEqual([ENTRY_ID]);
+  });
+
+  test('stays when a later edit on the same form is given up', async () => {
+    const upload = openForm();
+    await upload.submit(composeInput({ file: CLIP }), NEW);
+    upload.reset();
+    failing.add(`/api/entries/${OTHER_ENTRY_ID}/media`);
+    await upload.submit(composeInput({ file: CLIP }), {
+      entryId: OTHER_ENTRY_ID,
+    });
+
+    upload.cancel();
+    await tick();
+
+    expect(earlierTries).toEqual([]);
+  });
+
+  test('is not kept when it was given up while the earlier try was deleted', async () => {
+    const upload = openForm();
+    keepFailure = new NotKeptError();
+    await upload.submit(composeInput({ file: CLIP }), NEW);
+    keepFailure = null;
+
+    const run = upload.submit(composeInput({ word: 'bopple' }), NEW);
+    upload.cancel();
+    reopen(upload);
+
+    expect(await run).toBeNull();
+    expect(drafts).toHaveLength(1);
+  });
+
+  test('leaves nothing behind when it is discarded while the answer is lost', async () => {
+    const upload = openForm();
+    keepFailure = new NotKeptError();
+    onKeep = () => upload.cancel();
+
+    await upload.submit(composeInput({ file: CLIP }), NEW);
+    await tick();
+
+    expect(earlierTries.map(({ id }) => id)).toEqual([ENTRY_ID]);
+  });
+
+  test('is finished when an earlier try had confirmed it', async () => {
+    const upload = openOnFullDevice();
+    isConfirmedAlready = true;
+
+    const result = await upload.submit(composeInput({ file: CLIP }), NEW);
+
+    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'draftmedia' });
+    expect(sequence()).toEqual(['POST /api/entries', `POST ${ATTACH_URL}`]);
+    expect(kept).toEqual([`show ${ENTRY_ID} draftmedia`]);
+  });
+
+  test('another file after a failed upload replaces the word of that try', async () => {
+    const upload = openOnFullDevice();
+    failing.add(UPLOAD_URL);
+    const before = Date.now();
+    await upload.submit(composeInput({ file: CLIP }), NEW);
+    failing.clear();
+    upload.swap();
+
+    await upload.submit(composeInput({ file: audioFile() }), NEW);
+
+    expect(earlierTries.map(({ id }) => id)).toEqual([ENTRY_ID]);
+    expect(earlierTries[0]?.triedAt).toBeGreaterThanOrEqual(before);
+    const ids = new Set(drafts.map(({ id }) => id));
+    expect(ids.size).toBe(2);
+    expect(upload.phase.value).toBe('done');
   });
 });
 
-describe('create path', () => {
+describe('a device that cannot store the file', () => {
   test('creates the entry, PUTs the file, then confirms the key', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     watched = upload.phase;
     const file = audioFile();
 
@@ -325,52 +491,61 @@ describe('create path', () => {
       entryId: undefined,
     });
 
-    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
+    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'slot-media' });
     expect(sequence()).toEqual([
       'POST /api/entries',
+      `POST ${ATTACH_URL}`,
       `PUT ${UPLOAD_URL}`,
       'POST /api/media/confirm',
     ]);
-    expect(bodyOf('/api/entries')).toStrictEqual({
-      word: 'bapple',
-      gloss: 'apple',
-      sid: undefined,
-      story: 'said at breakfast',
-      media: { contentType: 'audio/webm', sizeBytes: file.size },
-    });
+    expect(attachRequests).toEqual([
+      {
+        id: ENTRY_ID,
+        owner: ANN.owner,
+        recording: {
+          mediaId: 'draftmedia',
+          type: 'audio/webm',
+          sizeBytes: file.size,
+        },
+      },
+    ]);
     expect(contentTypeSent).toBe('audio/webm');
     expect(bodyOf('/api/media/confirm')).toStrictEqual({ key: SLOT.key });
     expect(upload.phase.value).toBe('done');
-    expect(kept).toEqual([`add ${ENTRY_ID}`, 'note']);
+    expect(kept).toEqual([`show ${ENTRY_ID} draftmedia`]);
   });
 
-  test('walks creating -> uploading -> finalizing -> done', async () => {
-    const upload = useMediaUpload();
+  test('walks keeping -> creating -> uploading -> finalizing -> done', async () => {
+    const upload = openOnFullDevice();
     watched = upload.phase;
 
-    await upload.submit(composeInput({ file: audioFile() }), {
+    await upload.submit(composeInput({ file: CLIP }), {
       entryId: undefined,
     });
 
-    expect(phaseTrail).toEqual(['creating', 'uploading', 'finalizing']);
+    expect(phaseTrail).toEqual([
+      'keeping',
+      'creating',
+      'uploading',
+      'finalizing',
+    ]);
     expect(upload.phase.value).toBe('done');
   });
 
   test('sends the session cookie on every API call', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
 
-    await upload.submit(composeInput({ file: audioFile() }), {
+    await upload.submit(composeInput({ file: CLIP }), {
       entryId: undefined,
     });
 
-    expect(callTo('/api/entries')?.credentials).toBe('include');
     expect(callTo('/api/media/confirm')?.credentials).toBe('include');
   });
 
   test('reports progress from the upload events', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
 
-    await upload.submit(composeInput({ file: audioFile() }), {
+    await upload.submit(composeInput({ file: CLIP }), {
       entryId: undefined,
     });
 
@@ -378,10 +553,10 @@ describe('create path', () => {
   });
 
   test('surfaces a failed upload without confirming', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     failing.add(UPLOAD_URL);
 
-    const result = await upload.submit(composeInput({ file: audioFile() }), {
+    const result = await upload.submit(composeInput({ file: CLIP }), {
       entryId: undefined,
     });
 
@@ -392,10 +567,10 @@ describe('create path', () => {
   });
 
   test('reports a failed create and posts nothing further', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     failing.add('/api/entries');
 
-    const result = await upload.submit(composeInput({ file: audioFile() }), {
+    const result = await upload.submit(composeInput({ file: CLIP }), {
       entryId: undefined,
     });
 
@@ -406,8 +581,8 @@ describe('create path', () => {
   });
 
   test('retrying after a failed confirm sends no bytes again', async () => {
-    const upload = useMediaUpload();
-    const input = composeInput({ file: audioFile() });
+    const upload = openOnFullDevice();
+    const input = composeInput({ file: CLIP });
     failing.add('/api/media/confirm');
 
     expect(await upload.submit(input, { entryId: undefined })).toBeNull();
@@ -417,14 +592,14 @@ describe('create path', () => {
     requests.length = 0;
     const retry = await upload.submit(input, { entryId: undefined });
 
-    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
+    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'slot-media' });
     expect(sequence()).toEqual(['POST /api/media/confirm']);
     expect(bodyOf('/api/media/confirm')).toEqual({ key: SLOT.key });
   });
 
   test('retrying after a failed upload reuses the entry and slot', async () => {
-    const upload = useMediaUpload();
-    const input = composeInput({ file: audioFile() });
+    const upload = openOnFullDevice();
+    const input = composeInput({ file: CLIP });
     failing.add(UPLOAD_URL);
 
     expect(await upload.submit(input, { entryId: undefined })).toBeNull();
@@ -433,82 +608,18 @@ describe('create path', () => {
     requests.length = 0;
     const retry = await upload.submit(input, { entryId: undefined });
 
-    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
+    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'slot-media' });
     expect(sequence()).toEqual([
       `PUT ${UPLOAD_URL}`,
       'POST /api/media/confirm',
     ]);
-  });
-
-  test('swap() attaches the next file to the word already created', async () => {
-    const upload = useMediaUpload();
-    failing.add(UPLOAD_URL);
-
-    expect(
-      await upload.submit(composeInput({ file: audioFile() }), {
-        entryId: undefined,
-      }),
-    ).toBeNull();
-
-    failing.clear();
-    requests.length = 0;
-    upload.swap();
-    const result = await upload.submit(composeInput({ file: audioFile() }), {
-      entryId: undefined,
-    });
-
-    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
-    expect(sequence()).toEqual([
-      `POST /api/entries/${ENTRY_ID}/media`,
-      `PUT ${UPLOAD_URL}`,
-      'POST /api/media/confirm',
-    ]);
-  });
-
-  test('swap() after a failed confirm sends the next file', async () => {
-    const upload = useMediaUpload();
-    failing.add('/api/media/confirm');
-    await upload.submit(composeInput({ file: audioFile() }), {
-      entryId: undefined,
-    });
-
-    failing.clear();
-    requests.length = 0;
-    upload.swap();
-    const next = audioFile();
-    await upload.submit(composeInput({ file: next }), { entryId: undefined });
-
-    expect(sequence()).toEqual([
-      `POST /api/entries/${ENTRY_ID}/media`,
-      `PUT ${UPLOAD_URL}`,
-      'POST /api/media/confirm',
-    ]);
-    expect(bodyOf(UPLOAD_URL)).toBe(next);
-  });
-
-  test('swap() then keeping without a file adds no second word', async () => {
-    const upload = useMediaUpload();
-    failing.add(UPLOAD_URL);
-
-    await upload.submit(composeInput({ file: audioFile() }), {
-      entryId: undefined,
-    });
-
-    failing.clear();
-    requests.length = 0;
-    upload.swap();
-    const result = await upload.submit(composeInput(), { entryId: undefined });
-
-    expect(result).toEqual({ entryId: ENTRY_ID });
-    expect(sequence()).toEqual([]);
-    expect(upload.phase.value).toBe('done');
   });
 
   test('swap() clears the failure the panel is showing', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     failing.add(UPLOAD_URL);
 
-    await upload.submit(composeInput({ file: audioFile() }), {
+    await upload.submit(composeInput({ file: CLIP }), {
       entryId: undefined,
     });
     expect(upload.phase.value).toBe('error');
@@ -521,16 +632,17 @@ describe('create path', () => {
   });
 
   test('reset() lets the next submit create a second entry', async () => {
-    const upload = useMediaUpload();
-    const input = composeInput({ file: audioFile() });
+    const upload = openOnFullDevice();
+    const input = composeInput({ file: CLIP });
 
     await upload.submit(input, { entryId: undefined });
-    upload.reset();
+    reopen(upload);
     requests.length = 0;
     await upload.submit(input, { entryId: undefined });
 
     expect(sequence()).toEqual([
       'POST /api/entries',
+      `POST ${ATTACH_URL}`,
       `PUT ${UPLOAD_URL}`,
       'POST /api/media/confirm',
     ]);
@@ -541,15 +653,15 @@ describe('cancelling is a discard', () => {
   const deleteUrl = `/api/entries/${ENTRY_ID}`;
 
   const keeping = (upload: ReturnType<typeof useMediaUpload>) =>
-    upload.submit(composeInput({ file: audioFile() }), { entryId: undefined });
+    upload.submit(composeInput({ file: CLIP }), { entryId: undefined });
 
-  test('creating: awaits the id rather than aborting, then deletes it', async () => {
-    const upload = useMediaUpload();
+  test('keeping: awaits the creation rather than aborting, then deletes it', async () => {
+    const upload = openOnFullDevice();
     holdRequest('/api/entries');
 
     const run = keeping(upload);
     await tick();
-    expect(upload.phase.value).toBe('creating');
+    expect(upload.phase.value).toBe('keeping');
 
     upload.cancel();
     await releaseRequest('/api/entries');
@@ -559,8 +671,27 @@ describe('cancelling is a discard', () => {
     expect(upload.phase.value).toBe('idle');
   });
 
+  test('creating: awaits the address, then deletes without an upload', async () => {
+    const upload = openOnFullDevice();
+    holdRequest(ATTACH_URL);
+
+    const run = keeping(upload);
+    await tick();
+    expect(upload.phase.value).toBe('creating');
+
+    upload.cancel();
+    await releaseRequest(ATTACH_URL);
+
+    expect(await run).toBeNull();
+    expect(sequence()).toEqual([
+      'POST /api/entries',
+      `POST ${ATTACH_URL}`,
+      `DELETE ${deleteUrl}`,
+    ]);
+  });
+
   test('uploading: aborts the bytes, then deletes', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     heldUploads.add(UPLOAD_URL);
 
     const run = keeping(upload);
@@ -572,16 +703,17 @@ describe('cancelling is a discard', () => {
     expect(await run).toBeNull();
     expect(sequence()).toEqual([
       'POST /api/entries',
+      `POST ${ATTACH_URL}`,
       `PUT ${UPLOAD_URL}`,
       `DELETE ${deleteUrl}`,
     ]);
     await tick();
-    expect(kept).toEqual([`add ${ENTRY_ID}`]);
+    expect(kept).toEqual([]);
     expect(upload.phase.value).toBe('idle');
   });
 
   test('finalizing: lets the confirm land, then deletes', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     holdRequest('/api/media/confirm');
 
     const run = keeping(upload);
@@ -594,6 +726,7 @@ describe('cancelling is a discard', () => {
     expect(await run).toBeNull();
     expect(sequence()).toEqual([
       'POST /api/entries',
+      `POST ${ATTACH_URL}`,
       `PUT ${UPLOAD_URL}`,
       'POST /api/media/confirm',
       `DELETE ${deleteUrl}`,
@@ -602,7 +735,7 @@ describe('cancelling is a discard', () => {
   });
 
   test('error: the word created on the way out goes too', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     failing.add('/api/media/confirm');
 
     await keeping(upload);
@@ -617,7 +750,7 @@ describe('cancelling is a discard', () => {
   });
 
   test('idle: with nothing created there is nothing to delete', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
 
     upload.cancel();
 
@@ -626,10 +759,10 @@ describe('cancelling is a discard', () => {
   });
 
   test('an entry the caller brought is never deleted, mid-upload', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     heldUploads.add(UPLOAD_URL);
 
-    const run = upload.submit(composeInput({ file: audioFile() }), {
+    const run = upload.submit(composeInput({ file: CLIP }), {
       entryId: ENTRY_ID,
     });
     await tick();
@@ -643,10 +776,10 @@ describe('cancelling is a discard', () => {
   });
 
   test('an entry the caller brought is never deleted, after a failure', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     failing.add('/api/media/confirm');
 
-    await upload.submit(composeInput({ file: audioFile() }), {
+    await upload.submit(composeInput({ file: CLIP }), {
       entryId: ENTRY_ID,
     });
     requests.length = 0;
@@ -657,7 +790,7 @@ describe('cancelling is a discard', () => {
   });
 
   test('a re-mint that fails while cancelled still takes the word', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     refusals.set(UPLOAD_URL, {
       status: 403,
       body: refusalBody('AccessDenied'),
@@ -683,11 +816,11 @@ describe('cancelling is a discard', () => {
   });
 
   test('a word already kept is not this session to throw away', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
 
     expect(await keeping(upload)).toEqual({
       entryId: ENTRY_ID,
-      mediaId: 'media-1',
+      mediaId: 'slot-media',
     });
     requests.length = 0;
 
@@ -697,7 +830,7 @@ describe('cancelling is a discard', () => {
   });
 
   test('cancelling twice deletes both words and revives neither', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     holdRequest('/api/entries');
     holdRequest('/api/entries');
 
@@ -705,7 +838,7 @@ describe('cancelling is a discard', () => {
     await tick();
     upload.cancel();
 
-    upload.reset();
+    reopen(upload);
     const second = keeping(upload);
     await tick();
     upload.cancel();
@@ -725,7 +858,7 @@ describe('cancelling is a discard', () => {
   });
 
   test('cancelling aborts every upload still running', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     heldUploads.add(UPLOAD_URL);
 
     const first = keeping(upload);
@@ -741,7 +874,7 @@ describe('cancelling is a discard', () => {
   });
 
   test('a discard asked before the word landed still takes it', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     holdRequest('/api/media/confirm');
 
     const run = keeping(upload);
@@ -750,7 +883,7 @@ describe('cancelling is a discard', () => {
 
     upload.askCancel();
     await releaseRequest('/api/media/confirm');
-    expect(await run).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
+    expect(await run).toEqual({ entryId: ENTRY_ID, mediaId: 'slot-media' });
     expect(upload.phase.value).toBe('done');
 
     requests.length = 0;
@@ -761,14 +894,14 @@ describe('cancelling is a discard', () => {
   });
 
   test('un-asking leaves the word that landed meanwhile alone', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     holdRequest('/api/media/confirm');
 
     const run = keeping(upload);
     await tick();
     upload.askCancel();
     await releaseRequest('/api/media/confirm');
-    expect(await run).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
+    expect(await run).toEqual({ entryId: ENTRY_ID, mediaId: 'slot-media' });
 
     requests.length = 0;
     upload.unaskCancel();
@@ -778,32 +911,30 @@ describe('cancelling is a discard', () => {
   });
 
   test('a cancelled run leaves the word that replaced it alone', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     holdRequest('/api/entries');
 
     const abandoned = keeping(upload);
     await tick();
     upload.cancel();
 
-    // The sheet closed and reopened: a second word runs to completion while
-    // the cancelled one is still parked on its create.
-    upload.reset();
+    reopen(upload);
     const kept = keeping(upload);
     await tick();
     await releaseRequest('/api/entries');
 
     expect(await abandoned).toBeNull();
-    expect(await kept).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
+    expect(await kept).toEqual({ entryId: ENTRY_ID, mediaId: 'slot-media' });
     expect(upload.phase.value).toBe('done');
   });
 });
 
 describe('a refused PUT', () => {
   const keep = (upload: ReturnType<typeof useMediaUpload>) =>
-    upload.submit(composeInput({ file: audioFile() }), { entryId: undefined });
+    upload.submit(composeInput({ file: CLIP }), { entryId: undefined });
 
   test('keeps the code R2 named instead of only the status', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     refusals.set(UPLOAD_URL, {
       status: 403,
       body: refusalBody('SignatureDoesNotMatch'),
@@ -815,7 +946,7 @@ describe('a refused PUT', () => {
   });
 
   test('re-mints the slot when the signature is the thing refused', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     refusals.set(UPLOAD_URL, {
       status: 403,
       body: refusalBody('AccessDenied'),
@@ -828,7 +959,7 @@ describe('a refused PUT', () => {
     requests.length = 0;
     const retry = await keep(upload);
 
-    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
+    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'slot-media' });
     expect(sequence()).toEqual([
       `POST /api/entries/${ENTRY_ID}/media`,
       `PUT ${UPLOAD_URL}`,
@@ -837,7 +968,7 @@ describe('a refused PUT', () => {
   });
 
   test('resumes the same slot when the bytes were the problem', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     refusals.set(UPLOAD_URL, {
       status: 400,
       body: refusalBody('EntityTooLarge'),
@@ -857,7 +988,7 @@ describe('a refused PUT', () => {
   });
 
   test('reads an unnamed refusal as transient, not as a dead slot', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     refusals.set(UPLOAD_URL, { status: 503, body: '' });
 
     expect(await keep(upload)).toBeNull();
@@ -874,7 +1005,7 @@ describe('a refused PUT', () => {
   });
 
   test('confirms the stored bytes when a retry finds them locked', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     failing.add(UPLOAD_URL);
     expect(await keep(upload)).toBeNull();
 
@@ -886,7 +1017,7 @@ describe('a refused PUT', () => {
     requests.length = 0;
     const retry = await keep(upload);
 
-    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
+    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'slot-media' });
     expect(upload.phase.value).toBe('done');
     expect(sequence()).toEqual([
       `PUT ${UPLOAD_URL}`,
@@ -895,7 +1026,7 @@ describe('a refused PUT', () => {
   });
 
   test('a dropped connection carries no code at all', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     failing.add(UPLOAD_URL);
 
     expect(await keep(upload)).toBeNull();
@@ -905,8 +1036,6 @@ describe('a refused PUT', () => {
 });
 
 describe('attach path', () => {
-  const attachUrl = `/api/entries/${ENTRY_ID}/media`;
-
   test('attaches to the entry, then PUTs and confirms as usual', async () => {
     const upload = useMediaUpload();
     const file = audioFile();
@@ -915,13 +1044,13 @@ describe('attach path', () => {
       entryId: ENTRY_ID,
     });
 
-    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
+    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'slot-media' });
     expect(sequence()).toEqual([
-      `POST ${attachUrl}`,
+      `POST ${ATTACH_URL}`,
       `PUT ${UPLOAD_URL}`,
       'POST /api/media/confirm',
     ]);
-    expect(bodyOf(attachUrl)).toEqual({
+    expect(bodyOf(ATTACH_URL)).toEqual({
       contentType: 'audio/webm',
       sizeBytes: file.size,
     });
@@ -935,8 +1064,27 @@ describe('attach path', () => {
       entryId: ENTRY_ID,
     });
 
-    expect(bodyOf(attachUrl)).not.toHaveProperty('word');
+    expect(bodyOf(ATTACH_URL)).not.toHaveProperty('word');
     expect(sequence()).not.toContain('POST /api/entries');
+  });
+
+  test('swap() sends the next file to a new address', async () => {
+    const upload = useMediaUpload();
+    failing.add('/api/media/confirm');
+    await upload.submit(composeInput({ file: CLIP }), { entryId: ENTRY_ID });
+    failing.clear();
+    requests.length = 0;
+    upload.swap();
+    const next = audioFile();
+
+    await upload.submit(composeInput({ file: next }), { entryId: ENTRY_ID });
+
+    expect(sequence()).toEqual([
+      `POST ${ATTACH_URL}`,
+      `PUT ${UPLOAD_URL}`,
+      'POST /api/media/confirm',
+    ]);
+    expect(bodyOf(UPLOAD_URL)).toBe(next);
   });
 
   test('requests nothing when there is no file to attach', async () => {
@@ -956,16 +1104,16 @@ describe('attach path', () => {
       entryId: ENTRY_ID,
     });
 
-    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
+    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'slot-media' });
     expect(sequence()).toEqual([
-      `POST ${attachUrl}`,
+      `POST ${ATTACH_URL}`,
       `PUT ${UPLOAD_URL}`,
       'POST /api/media/confirm',
     ]);
   });
 
   test('a create after a failed attach never resumes the entry slot', async () => {
-    const upload = useMediaUpload();
+    const upload = openOnFullDevice();
     const input = composeInput({ file: audioFile() });
     failing.add('/api/media/confirm');
 
@@ -975,9 +1123,10 @@ describe('attach path', () => {
     requests.length = 0;
     const result = await upload.submit(input, { entryId: undefined });
 
-    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
+    expect(result).toEqual({ entryId: ENTRY_ID, mediaId: 'slot-media' });
     expect(sequence()).toEqual([
       'POST /api/entries',
+      `POST ${ATTACH_URL}`,
       `PUT ${UPLOAD_URL}`,
       'POST /api/media/confirm',
     ]);
@@ -995,7 +1144,7 @@ describe('attach path', () => {
     requests.length = 0;
     const result = await upload.submit(input, { entryId: OTHER_ENTRY_ID });
 
-    expect(result).toEqual({ entryId: OTHER_ENTRY_ID, mediaId: 'media-1' });
+    expect(result).toEqual({ entryId: OTHER_ENTRY_ID, mediaId: 'slot-media' });
     expect(sequence()).toEqual([
       `POST /api/entries/${OTHER_ENTRY_ID}/media`,
       `PUT ${OTHER_SLOT.uploadUrl}`,
@@ -1017,14 +1166,14 @@ describe('attach path', () => {
     requests.length = 0;
     const retry = await upload.submit(input, { entryId: ENTRY_ID });
 
-    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'media-1' });
+    expect(retry).toEqual({ entryId: ENTRY_ID, mediaId: 'slot-media' });
     expect(sequence()).toEqual(['POST /api/media/confirm']);
     expect(bodyOf('/api/media/confirm')).toEqual({ key: SLOT.key });
   });
 
   test('reports a failed attach with its own message', async () => {
     const upload = useMediaUpload();
-    failing.add(attachUrl);
+    failing.add(ATTACH_URL);
 
     const result = await upload.submit(composeInput({ file: audioFile() }), {
       entryId: ENTRY_ID,

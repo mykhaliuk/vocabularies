@@ -21,6 +21,7 @@ const props = withDefaults(
     durationSec: number | null;
     width: number | null;
     height: number | null;
+    isReady: boolean;
     variant?: 'inline' | 'big';
   }>(),
   { variant: 'inline' },
@@ -31,6 +32,7 @@ const source = useMomentSource({
   entryId: props.entryId,
   mediaId: props.mediaId,
   kind: 'video',
+  isReady: () => props.isReady,
 });
 
 // Both variants' numbers live in utils/media-metrics.ts, where a unit test
@@ -45,14 +47,22 @@ const styleVars = computed(() => videoStyleVars(props.variant));
 const expanded = ref(false);
 const playing = ref(false);
 const failure = ref<MomentFailure | null>(null);
-const failureText = computed(() =>
-  failure.value === 'absent'
+const failureText = computed(() => {
+  if (!props.isReady) return t('app.feed.recording.playsLater');
+  return failure.value === 'absent'
     ? t('app.feed.momentNotHere')
-    : t('app.feed.playbackUnavailable'),
+    : t('app.feed.playbackUnavailable');
+});
+watch(
+  () => props.isReady,
+  () => {
+    failure.value = null;
+  },
 );
 const sourceUrl = ref<string | undefined>();
 const playedFraction = ref(0);
 const elementDurationSec = ref<number | undefined>();
+const isElementPortrait = ref(false);
 
 const videoRef = ref<HTMLVideoElement | null>(null);
 
@@ -73,7 +83,8 @@ const refreshes = createRefreshAllowance();
 // entry. Missing dimensions fall back to landscape, the shorter frame.
 const isPortrait = computed(() => {
   const { width, height } = props;
-  return width !== null && height !== null && height > width;
+  if (width === null || height === null) return isElementPortrait.value;
+  return height > width;
 });
 
 const durationLabel = computed(() => {
@@ -89,7 +100,9 @@ const durationLabel = computed(() => {
 
 const onLoadedMetadata = () => {
   const element = videoRef.value;
-  if (element && Number.isFinite(element.duration)) {
+  if (!element) return;
+  isElementPortrait.value = element.videoHeight > element.videoWidth;
+  if (Number.isFinite(element.duration)) {
     elementDurationSec.value = element.duration;
   }
 };

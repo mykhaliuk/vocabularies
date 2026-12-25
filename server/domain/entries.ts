@@ -5,7 +5,7 @@ import { media } from '~/db/schema/media';
 import { speakers } from '~/db/schema/speakers';
 import { useDb } from '~/server/utils/db';
 import { DOMAIN_ERROR_CODES, DomainError } from './errors';
-import { mintUploadSlot } from './media';
+import { bindUploadOnce, mintUploadSlot } from './media';
 import { getOwnSpeaker } from './speakers';
 import type { InferSelectModel } from 'drizzle-orm';
 import type { AuthUser } from '~/server/utils/auth';
@@ -215,6 +215,16 @@ export interface AttachedMedia {
   upload: UploadSlot;
 }
 
+export const attachWaitingMedia = async (
+  user: AuthUser,
+  entryId: string,
+  mediaInput: UploadSlotInput,
+  mediaId: string,
+): Promise<{ media: MediaRow; upload: UploadSlot | null }> => {
+  await getOwnEntry(user.id, entryId);
+  return bindUploadOnce(user, mediaInput, { mediaId, entryId });
+};
+
 export const attachEntryMedia = async (
   user: AuthUser,
   entryId: string,
@@ -275,6 +285,23 @@ export const removeEntryMedia = async (
   await useDb()
     .delete(media)
     .where(and(eq(media.id, current.media.id), eq(media.ownerId, ownerId)));
+};
+
+export const removeNamedMedia = async (
+  ownerId: string,
+  entryId: string,
+  mediaId: string,
+): Promise<void> => {
+  await getOwnEntry(ownerId, entryId);
+  await useDb()
+    .delete(media)
+    .where(
+      and(
+        eq(media.id, mediaId),
+        eq(media.entryId, entryId),
+        eq(media.ownerId, ownerId),
+      ),
+    );
 };
 
 // The domain's own shape for a partial update — deliberately NOT derived

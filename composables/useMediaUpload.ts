@@ -1,8 +1,4 @@
-import type {
-  EntrySpeakerView,
-  EntryView,
-  MediaView,
-} from '~/server/utils/entry-view';
+import type { EntrySpeakerView, MediaView } from '~/server/utils/entry-view';
 import {
   UploadAbort,
   UploadError,
@@ -15,6 +11,7 @@ import type { Author } from './useWaitingWords';
 
 export type ComposePhase =
   | 'idle'
+  | 'keeping'
   | 'creating'
   | 'uploading'
   | 'finalizing'
@@ -30,7 +27,6 @@ export interface ComposeInput {
   file: File | null;
 }
 
-// Absent composes a fresh word; an id attaches media to that existing entry.
 export interface ComposeTarget {
   entryId: string | undefined;
 }
@@ -38,10 +34,8 @@ export interface ComposeTarget {
 interface PendingUpload {
   entryId: string;
   upload: UploadSlot | null;
+  media: MediaView | null;
   isStored: boolean;
-  // The caller target this belongs to, not the entry it reached: a fresh word
-  // stays `undefined` across a swap, because the entry is still this
-  // session's own.
   openedFor: string | undefined;
 }
 
@@ -53,53 +47,36 @@ const messageFromError = (error: unknown, fallback: string): string => {
 };
 
 const SETTLING_PHASES: ReadonlySet<ComposePhase> = new Set([
+  'keeping',
   'creating',
   'uploading',
   'finalizing',
 ]);
-
-const omitIfBlank = (value: string) => value.trim() || undefined;
 
 const toMediaDeclaration = (file: File) => ({
   contentType: file.type,
   sizeBytes: file.size,
 });
 
-const createEntry = async (input: ComposeInput, file: File) => {
-  const created = await keepWordChange(
-    () =>
-      $fetch<{
-        entry: EntryView;
-        media: MediaView | null;
-        upload: UploadSlot | null;
-      }>('/api/entries', {
-        method: 'POST',
-        credentials: 'include',
-        body: {
-          word: input.word.trim(),
-          gloss: omitIfBlank(input.gloss),
-          sid: input.sid,
-          story: omitIfBlank(input.story),
-          media: toMediaDeclaration(file),
-        },
-      }),
-    (store, { entry, media }, epoch) =>
-      store.addWord({ ...entry, media }, epoch),
-  );
-  return { entryId: created.entry.id, upload: created.upload };
-};
-
 interface Draft {
   author: Promise<Author>;
   id: string;
+  mediaId: string;
   content: string | null;
+  file: File | null;
+  triedAt: number | null;
 }
+
+const createIds = () => ({
+  id: crypto.randomUUID(),
+  mediaId: crypto.randomUUID().replaceAll('-', ''),
+});
 
 const describe = ({ word, gloss, sid, story }: ComposeInput) =>
   JSON.stringify([word, gloss, sid, story]);
 
-const attachMedia = async (entryId: string, file: File) => {
-  const attached = await $fetch<{ upload: UploadSlot }>(
+const attachToEntry = async (entryId: string, file: File) => {
+  const { upload } = await $fetch<{ upload: UploadSlot }>(
     `/api/entries/${encodeURIComponent(entryId)}/media`,
     {
       method: 'POST',
@@ -107,7 +84,7 @@ const attachMedia = async (entryId: string, file: File) => {
       body: toMediaDeclaration(file),
     },
   );
-  return { entryId, upload: attached.upload };
+  return { upload, media: null };
 };
 
 export const useMediaUpload = () => {
@@ -116,14 +93,8 @@ export const useMediaUpload = () => {
   const errorMessage = ref<string | undefined>();
   const errorCode = ref<string | undefined>();
 
-  // Both endpoints commit their row before answering, so a retry has to reuse
-  // the slot rather than mint a second one.
   let resumeFrom: PendingUpload | null = null;
 
-  // Dismissing closes the sheet at once and cleans up behind the user, so a
-  // second submit can begin while the first is still unwinding. Every submit
-  // is a numbered run, and only a run that still owns the shared state above
-  // and the refs below may write them.
   let runId = 0;
 
   let draft: Draft | null = null;
@@ -131,20 +102,42 @@ export const useMediaUpload = () => {
   const startDraft = () => {
     draft = {
       author: identifyAuthor(),
-      id: crypto.randomUUID(),
+      ...createIds(),
       content: null,
+      file: null,
+      triedAt: null,
     };
   };
 
-  const keepWithoutMedia = async (input: ComposeInput) => {
-    if (draft === null) throw new Error('[useMediaUpload] no draft is open');
+  const deleteTry = async (abandoned: Draft | null) => {
+    if (abandoned === null || abandoned.triedAt === null) return;
+    const { id, triedAt, author } = abandoned;
+    abandoned.triedAt = null;
+    await deleteEarlierTry(id, await author, triedAt);
+  };
+
+  const openTry = async (input: ComposeInput): Promise<Draft> => {
+    const open = draft;
+    if (open === null) throw new Error('[useMediaUpload] no draft is open');
     const content = describe(input);
-    if (draft.content !== null && draft.content !== content) {
-      draft.id = crypto.randomUUID();
+    const isChanged =
+      open.content !== null &&
+      (open.content !== content || open.file !== input.file);
+    if (isChanged) {
+      resumeFrom = null;
+      await deleteTry(open);
+      Object.assign(open, createIds());
     }
-    draft.content = content;
-    const { id, author } = draft;
-    await keepNewWord(
+    open.content = content;
+    open.file = input.file;
+    return open;
+  };
+
+  const keepWord = async (input: ComposeInput, open: Draft) => {
+    const { id, mediaId } = open;
+    const author = await open.author;
+    open.triedAt = Date.now();
+    return keepNewWord(
       {
         id,
         word: input.word.trim(),
@@ -154,22 +147,24 @@ export const useMediaUpload = () => {
         speaker: input.speaker,
         saidAt: toLocalDay(new Date()),
       },
-      await author,
+      author,
+      input.file && { mediaId, file: input.file },
     );
-    return { entryId: id, upload: null };
   };
 
-  // Monotonic: a cancel cancels every run up to the current one. That is not
-  // over-reach — a later run can only exist because the user dismissed the
-  // one before it, so anything below the threshold is already abandoned. It
-  // also means a run that reads as live IS the newest one.
+  const attachToNewWord = async (
+    { id, mediaId, author }: Draft,
+    file: File,
+  ) => {
+    const { owner } = await author;
+    const recording = { mediaId, type: file.type, sizeBytes: file.size };
+    return attachRecording({ id, owner, recording });
+  };
+
   let cancelledThrough = 0;
 
-  // The run the sheet has asked the user about. It can finish while the
-  // question is still on screen, and their answer has to decide even then.
   let questionedRun = 0;
 
-  // Keyed by run: one run must never abort or forget another's upload.
   const uploads = new Map<number, XMLHttpRequest>();
 
   const isCancelled = (run: number) => run <= cancelledThrough;
@@ -185,16 +180,16 @@ export const useMediaUpload = () => {
 
   const fail = (error: unknown, fallback: string) => {
     const data = (error as { data?: { data?: { code?: string } } })?.data;
-    errorCode.value =
-      error instanceof UploadError ? error.code : data?.data?.code;
+    if (error instanceof NotKeptError) errorCode.value = error.reason;
+    else {
+      errorCode.value =
+        error instanceof UploadError ? error.code : data?.data?.code;
+    }
     errorMessage.value = messageFromError(error, fallback);
     phase.value = 'error';
     return null;
   };
 
-  // Two gestures, two verbs. reset() forgets the entry entirely; swap() keeps
-  // the word already created and drops only its slot, so the next Keep
-  // attaches the new file instead of creating a second entry.
   const swap = () => {
     phase.value = 'idle';
     progress.value = 0;
@@ -205,8 +200,6 @@ export const useMediaUpload = () => {
     }
   };
 
-  // Answers a different question from isCancelled: not "is this run over?"
-  // but "does it still own the UI?". A stale run must clear nothing.
   const abandonRun = (run: number) => {
     if (run === runId) reset();
     return null;
@@ -217,8 +210,6 @@ export const useMediaUpload = () => {
     return abandonRun(run);
   };
 
-  // The sheet has put the discard question to the user, about whichever run
-  // is current, and holds that run's completion until they answer.
   const askCancel = () => {
     questionedRun = runId;
   };
@@ -227,24 +218,14 @@ export const useMediaUpload = () => {
     questionedRun = 0;
   };
 
-  // Cancel is a discard: when it settles, nothing this session created is
-  // left. A run still in flight cleans up at its next checkpoint — aborting
-  // the client would not roll the server back — so all this has to do is
-  // mark it, and finish the job itself when no run is left to reach one.
   const cancel = () => {
     cancelledThrough = runId;
-    // Every run at or below the threshold is cancelled, so every upload still
-    // running belongs to one of them.
     for (const xhr of uploads.values()) xhr.abort();
-    // The current run is the one holding the phase; if it is still settling it
-    // reaches a checkpoint of its own and cleans up there.
     if (SETTLING_PHASES.has(phase.value)) return;
-    // A word already kept is not this session's to throw away — unless the
-    // user was asked about that very run before it landed, in which case the
-    // request predates the keep and outranks it.
     const asked = questionedRun === runId;
     const pending = phase.value === 'done' && !asked ? null : resumeFrom;
     if (pending === null) {
+      void deleteTry(draft);
       abandonRun(runId);
       return;
     }
@@ -261,65 +242,87 @@ export const useMediaUpload = () => {
 
     const attachTo = target.entryId;
     const { file } = input;
-    // Only an entry this session created is ours to throw away; one the
-    // caller brought belongs to them.
     const isOwnEntry = attachTo === undefined;
 
-    // A slot belongs to the target it was opened for — a fresh word included;
-    // any other target is a new submission, not a retry.
     if (resumeFrom && resumeFrom.openedFor !== attachTo) resumeFrom = null;
 
-    // Attaching nothing makes no request, so it must never occupy the resume
-    // slot — a later submit carrying a file still has to reach the server.
     if (attachTo !== undefined && file === null) {
       phase.value = 'done';
       return { entryId: attachTo };
     }
 
-    // An entry already created keeps its id: only the slot is minted again,
-    // through the attach route.
-    let pending = resumeFrom;
-    if (pending === null || (pending.upload === null && file !== null)) {
-      const into = pending?.entryId ?? attachTo;
-      progress.value = 0;
-      phase.value = 'creating';
-      try {
-        const opened =
-          into !== undefined && file !== null
-            ? await attachMedia(into, file)
-            : await (file === null
-                ? keepWithoutMedia(input)
-                : createEntry(input, file));
-        // Before the shared state, so a cancelled run cannot hand its slot
-        // to the run that replaced it.
-        if (isCancelled(run)) {
-          return discardRun(run, opened.entryId, isOwnEntry);
-        }
-        pending = { ...opened, isStored: false, openedFor: attachTo };
-        resumeFrom = pending;
-      } catch (error) {
-        // A re-mint that fails still leaves the entry an earlier run created,
-        // and a cancel has to take that with it.
-        if (isCancelled(run)) {
-          return pending === null
-            ? abandonRun(run)
-            : discardRun(run, pending.entryId, isOwnEntry);
-        }
-        return fail(
-          error,
-          into === undefined
-            ? 'Could not save this word.'
-            : 'Could not attach this media.',
-        );
-      }
-    }
-
-    const { entryId, upload: slot } = pending;
-    if (!file || !slot) {
+    let slot: UploadSlot | null = null;
+    let open: Draft | null = null;
+    const finish = (entryId: string, mediaId?: string) => {
+      if (open !== null) open.triedAt = null;
       phase.value = 'done';
-      return { entryId };
+      return { entryId, mediaId };
+    };
+    let pending = resumeFrom;
+    progress.value = 0;
+    phase.value = 'creating';
+    try {
+      if (isOwnEntry) open = await openTry(input);
+      if (isCancelled(run)) return abandonRun(run);
+      pending = resumeFrom;
+      if (pending === null && open !== null) {
+        if (file !== null) phase.value = 'keeping';
+        const place = await keepWord(input, open);
+        pending = {
+          entryId: open.id,
+          upload: null,
+          media: null,
+          isStored: false,
+          openedFor: attachTo,
+        };
+        if (isCancelled(run)) return discardRun(run, pending.entryId, true);
+        resumeFrom = pending;
+        if (file === null || place === 'device') {
+          return finish(pending.entryId);
+        }
+      }
+      if (file === null) throw new Error('[useMediaUpload] no file to attach');
+      const entryId = pending?.entryId ?? attachTo;
+      if (entryId === undefined) throw new Error('[useMediaUpload] no word');
+      pending ??= {
+        entryId,
+        upload: null,
+        media: null,
+        isStored: false,
+        openedFor: attachTo,
+      };
+      slot = pending.upload;
+      phase.value = 'creating';
+      if (slot === null) {
+        const attached =
+          open === null
+            ? await attachToEntry(entryId, file)
+            : await attachToNewWord(open, file);
+        slot = attached.upload;
+        if (isCancelled(run)) return discardRun(run, entryId, isOwnEntry);
+        if (slot === null) {
+          if (attached.media) await showOwnMoment(entryId, attached.media);
+          return finish(entryId, open?.mediaId);
+        }
+        pending = { ...pending, ...attached, isStored: false };
+        resumeFrom = pending;
+      }
+    } catch (error) {
+      if (isCancelled(run)) {
+        if (pending) return discardRun(run, pending.entryId, isOwnEntry);
+        void deleteTry(open);
+        return abandonRun(run);
+      }
+      const isNewWord = isOwnEntry && resumeFrom === null;
+      return fail(
+        error,
+        isNewWord
+          ? 'Could not save this word.'
+          : 'Could not attach this media.',
+      );
     }
 
+    const { entryId, media } = pending;
     if (!pending.isStored) {
       phase.value = 'uploading';
       progress.value = 0;
@@ -363,7 +366,10 @@ export const useMediaUpload = () => {
             credentials: 'include',
             body: { key: slot.key },
           }),
-        (store, _answer, epoch) => store.noteChange(epoch),
+        (store, _answer, epoch) =>
+          media === null
+            ? store.noteChange(epoch)
+            : store.showMoment(entryId, media, epoch),
       );
     } catch (error) {
       if (!isCancelled(run)) {
@@ -373,8 +379,7 @@ export const useMediaUpload = () => {
 
     if (isCancelled(run)) return discardRun(run, entryId, isOwnEntry);
 
-    phase.value = 'done';
-    return { entryId, mediaId: slot.mediaId };
+    return finish(entryId, slot.mediaId);
   };
 
   return {

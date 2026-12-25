@@ -9,7 +9,7 @@ waits on the device, and it reaches the server exactly once, for the right perso
 
 ### Requirement: A word can be kept without a network
 
-When the person keeps a word without a recording, the app SHALL store it on the device
+When the person keeps a new word, the app SHALL store it on the device
 before it closes the form, and SHALL show it at the top of the feed without waiting for the
 server. The word MUST survive a restart of the app.
 
@@ -114,7 +114,7 @@ repeated request MUST return the word that exists and MUST NOT change it.
 
 ### Requirement: The word keeps its day
 
-The day of a word without a recording SHALL be the local day on which the person kept it, also when it
+The day of a word SHALL be the local day on which the person kept it, also when it
 is sent later.
 
 #### Scenario: Sent three days later
@@ -122,6 +122,11 @@ is sent later.
 - **WHEN** a word waits for three days and is then sent
 - **THEN** the word shows the day on which it was written, and the age of the speaker on
   that day
+
+#### Scenario: A word with a recording
+
+- **WHEN** a word with a recording waits for three days and is then sent
+- **THEN** the word shows the day on which it was written
 
 ### Requirement: The form works without a network
 
@@ -211,7 +216,7 @@ word that names another account than the one that is signed in.
 
 ### Requirement: Sign-out does not lose words in silence
 
-When words wait, a sign-out SHALL first try to send them. If some remain, the app SHALL ask before it
+When words or recordings wait, a sign-out SHALL first try to send them. If some remain, the app SHALL ask before it
 signs out, and SHALL delete them only after the person agrees.
 
 #### Scenario: With a network
@@ -236,3 +241,13 @@ signs out, and SHALL delete them only after the person agrees.
 - **WHEN** the person agrees, and the device cannot remove the words
 - **THEN** the app signs out and says that the words are still on the device
 - **AND** nobody else can see them
+
+#### Scenario: A recording whose word is on the server
+
+- **WHEN** a word was sent and its recording still waits, and the person signs out
+- **THEN** the question counts that recording
+
+#### Scenario: A recording is deleted with the session
+
+- **WHEN** the person chooses to sign out and delete, and a recording waits
+- **THEN** its file is not on the device, and it is never sent

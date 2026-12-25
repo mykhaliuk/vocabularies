@@ -32,6 +32,7 @@ export const purgePrivateData = async (eraseNote: string) => {
     eraseWordsThenMoments(eraseNote),
     deleteSavedAnswers(),
     forgetKeptPhoto(),
+    forgetSentRecordings(),
   ]);
   for (const result of results) {
     if (result.status === 'rejected') {
