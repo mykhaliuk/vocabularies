@@ -6,10 +6,13 @@ import {
   LOCALE_COOKIE,
 } from './shared/landing-locales';
 
+const uploadsSourceMaps = !!process.env.SENTRY_AUTH_TOKEN;
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2026-04-30',
   devtools: { enabled: true },
+  sourcemap: uploadsSourceMaps ? { client: 'hidden' } : undefined,
   // Agent worktrees live inside the repo at .claude/worktrees/*, each a full
   // Nuxt checkout with its own node_modules/.nuxt (~13k dirs total). chokidar
   // v5 has no fsevents and opens one fs.watch descriptor per directory, so the
@@ -218,11 +221,12 @@ export default defineNuxtConfig({
     // Without this nothing loads sentry.server.config, and server errors are
     // lost: a Vercel function has no `node --import` start command.
     autoInjectServerSentry: 'top-level-import',
-    // Upload source maps during the deploy build only when the auth token is
-    // present (set SENTRY_AUTH_TOKEN + SENTRY_ORG + SENTRY_PROJECT in the
-    // Vercel env). Local / token-less builds skip upload, so dev stays fast and
-    // CI doesn't need Sentry credentials.
-    sourceMapsUploadOptions: { enabled: !!process.env.SENTRY_AUTH_TOKEN },
+    sourceMapsUploadOptions: {
+      enabled: uploadsSourceMaps,
+      sourcemaps: {
+        filesToDeleteAfterUpload: ['.vercel/output/static/**/*.map'],
+      },
+    },
   },
   pwa: {
     // Coupled to the waiting worker in service-worker/sw.js (ADR-0015).
