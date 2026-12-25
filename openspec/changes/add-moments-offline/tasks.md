@@ -2,7 +2,7 @@
 
 ## 1. Moves that change no behaviour
 
-- [ ] 1.1 Move `putWithProgress`, its error types and the reading of bucket errors to `utils/upload-file.ts`, in a commit of its own; `tests/unit/media-upload.test.ts` stays green without a change of its cases
+- [x] 1.1 Move `putWithProgress`, its error types and the reading of bucket errors to `utils/upload-file.ts`, in a commit of its own; `tests/unit/media-upload.test.ts` stays green without a change of its cases
 
 ## 2. Server
 

@@ -3,6 +3,14 @@ import type {
   EntryView,
   MediaView,
 } from '~/server/utils/entry-view';
+import {
+  UploadAbort,
+  UploadError,
+  isAlreadyStored,
+  isDeadSlot,
+  putWithProgress,
+} from '~/utils/upload-file';
+import type { UploadSlot } from '~/utils/upload-file';
 import type { Author } from './useWaitingWords';
 
 export type ComposePhase =
@@ -27,13 +35,6 @@ export interface ComposeTarget {
   entryId: string | undefined;
 }
 
-interface UploadSlot {
-  uploadUrl: string;
-  key: string;
-  mediaId: string;
-  maxBytes: number;
-}
-
 interface PendingUpload {
   entryId: string;
   upload: UploadSlot | null;
@@ -51,91 +52,11 @@ const messageFromError = (error: unknown, fallback: string): string => {
   return data?.statusMessage ?? data?.message ?? fallback;
 };
 
-class UploadAbort extends Error {
-  constructor() {
-    super('upload aborted');
-    this.name = 'UploadAbort';
-  }
-}
-
-class UploadError extends Error {
-  code: string | undefined;
-
-  constructor(status: number, code: string | undefined) {
-    super(`upload failed (${status})`);
-    this.name = 'UploadError';
-    this.code = code;
-  }
-}
-
-const S3_ERROR_CODE_RE = /<Code>([^<]+)<\/Code>/;
-
-// S3 and R2 refuse a PUT with an XML body naming the cause. A cross-origin
-// refusal only exposes it when the error response carries the CORS headers,
-// so an absent code means "unknown", never "fine".
-const parseUploadErrorCode = (body: string): string | undefined =>
-  S3_ERROR_CODE_RE.exec(body)?.[1];
-
-// Refusals of the signature itself: these condemn the slot, not the bytes, so
-// resuming against it can only fail identically. EntityTooLarge is absent on
-// purpose — a fresh slot pins the same length and would be refused again.
-const DEAD_SLOT_CODES: ReadonlySet<string> = new Set([
-  'AccessDenied',
-  'ExpiredToken',
-  'RequestTimeTooSkewed',
-  'SignatureDoesNotMatch',
-]);
-
-const isDeadSlot = (error: unknown): boolean =>
-  error instanceof UploadError &&
-  error.code !== undefined &&
-  DEAD_SLOT_CODES.has(error.code);
-
-// The originals bucket refuses to overwrite. A slot's key is unique, so an
-// object already there is this upload, stored by a PUT whose answer was lost.
-const isAlreadyStored = (error: unknown): boolean =>
-  error instanceof UploadError && error.code === 'ObjectLockedByBucketPolicy';
-
 const SETTLING_PHASES: ReadonlySet<ComposePhase> = new Set([
   'creating',
   'uploading',
   'finalizing',
 ]);
-
-// XHR, not fetch, for one reason: upload progress. `fetch` reports none —
-// `Response.body` is the download — and the replacement that would, a
-// `ReadableStream` body with `duplex: 'half'`, is Chromium-only, so it is out
-// for an installed iOS Safari PWA. Abort and the error body work either way.
-const putWithProgress = (
-  slot: UploadSlot,
-  file: File,
-  onProgress: (pct: number) => void,
-  onStart: (xhr: XMLHttpRequest) => void,
-) =>
-  new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('PUT', slot.uploadUrl);
-    xhr.setRequestHeader('Content-Type', file.type);
-    xhr.upload.addEventListener('progress', (event) => {
-      if (event.lengthComputable) {
-        onProgress(Math.round((event.loaded / event.total) * 100));
-      }
-    });
-    xhr.addEventListener('load', () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else {
-        reject(
-          new UploadError(xhr.status, parseUploadErrorCode(xhr.responseText)),
-        );
-      }
-    });
-    xhr.addEventListener('error', () =>
-      reject(new Error('upload network error')),
-    );
-    xhr.addEventListener('abort', () => reject(new UploadAbort()));
-    onStart(xhr);
-    xhr.send(file);
-  });
 
 const omitIfBlank = (value: string) => value.trim() || undefined;
 
