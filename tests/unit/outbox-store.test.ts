@@ -1,4 +1,12 @@
-import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from 'bun:test';
 import 'fake-indexeddb/auto';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { openDB } from 'idb';
@@ -62,6 +70,16 @@ const holdConnection = async () => {
   return { slow, release: () => release(), outbox };
 };
 
+const readRejection = (work: Promise<unknown>) =>
+  work.then(
+    () => null,
+    (error: unknown) => error,
+  );
+
+afterEach(() => {
+  mock.restore();
+});
+
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
 });
@@ -85,7 +103,9 @@ describe('keeping', () => {
 
   test('a newer write stays when a late one is taken back', async () => {
     const { slow, release, outbox } = await holdConnection();
-    await expect(slow.add(createItem())).rejects.toThrow('in time');
+    expect(await readRejection(slow.add(createItem()))).toMatchObject({
+      message: expect.stringContaining('in time'),
+    });
     const newer = createItem({ keptAt: '2026-01-02T10:00:09.000Z' });
     const second = slow.add(newer);
     release();
@@ -215,7 +235,7 @@ describe('a word with a recording', () => {
   test('is not kept at all when its file does not fit', async () => {
     const put = IDBObjectStore.prototype.put;
     let fileWrites = 0;
-    const spy = spyOn(IDBObjectStore.prototype, 'put').mockImplementation(
+    spyOn(IDBObjectStore.prototype, 'put').mockImplementation(
       function putOrRefuse(this: IDBObjectStore, ...args) {
         if (this.name !== 'files') return put.apply(this, args);
         fileWrites += 1;
@@ -225,15 +245,18 @@ describe('a word with a recording', () => {
 
     const kept = open().add(createSpoken(), FILE);
 
-    await expect(kept).rejects.toThrow('full');
-    spy.mockRestore();
+    expect(await readRejection(kept)).toMatchObject({
+      message: expect.stringContaining('full'),
+    });
     expect(fileWrites).toBe(1);
     expect(await open().list(ANN)).toEqual([]);
   });
 
   test('a write that ends after the limit leaves neither word nor file', async () => {
     const { slow, release, outbox } = await holdConnection();
-    await expect(slow.add(createSpoken(), FILE)).rejects.toThrow('in time');
+    expect(await readRejection(slow.add(createSpoken(), FILE))).toMatchObject({
+      message: expect.stringContaining('in time'),
+    });
 
     release();
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -279,7 +302,9 @@ describe('a word with a recording', () => {
       value: 250 * MEGABYTE,
     });
     const refused = outbox.add(large('c'), bigFile);
-    await expect(refused).rejects.toThrow('all the space');
+    expect(await readRejection(refused)).toMatchObject({
+      message: expect.stringContaining('all the space'),
+    });
     await outbox.settleCreation('a');
     await outbox.settleRecording('a');
 

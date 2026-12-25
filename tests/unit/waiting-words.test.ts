@@ -1,4 +1,12 @@
-import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from 'bun:test';
 import 'fake-indexeddb/auto';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { ref, shallowRef } from 'vue';
@@ -116,6 +124,16 @@ const refuse = async () => {
   throw new Error('no network');
 };
 
+const readRejection = (work: Promise<unknown>) =>
+  work.then(
+    () => null,
+    (error: unknown) => error,
+  );
+
+afterEach(() => {
+  mock.restore();
+});
+
 beforeEach(async () => {
   await sendWaitingWords();
   owner = ANN;
@@ -149,7 +167,11 @@ describe('who a word belongs to', () => {
     const author = await identifyAuthor();
     owner = BOB;
 
-    await expect(keepNewWord(createDraft(), author)).rejects.toThrow('another');
+    expect(
+      await readRejection(keepNewWord(createDraft(), author)),
+    ).toMatchObject({
+      message: 'another person signed in',
+    });
 
     expect(await hasUnsentWords()).toBe(false);
     expect(requests).toEqual([]);
@@ -161,7 +183,11 @@ describe('who a word belongs to', () => {
     owner = BOB;
     revision += 1;
 
-    await expect(keepNewWord(createDraft(), author)).rejects.toThrow('another');
+    expect(
+      await readRejection(keepNewWord(createDraft(), author)),
+    ).toMatchObject({
+      message: 'another person signed in',
+    });
 
     expect(requests).toEqual([]);
   });
@@ -196,14 +222,11 @@ describe('a device without storage', () => {
   test('does not hold the person at sign-out', async () => {
     await keepNewWord(createDraft(), await identifyAuthor());
     await sendWaitingWords();
-    const getAll = spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(
-      () => {
-        throw new Error('blocked');
-      },
-    );
+    spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(() => {
+      throw new Error('blocked');
+    });
 
     expect(await sendBeforeSignOut()).toBeNull();
-    getAll.mockRestore();
   });
 });
 
@@ -270,15 +293,12 @@ describe('a round', () => {
     await keepNewWord(draft, await identifyAuthor());
     await sendWaitingWords();
     requests = [];
-    const put = spyOn(IDBObjectStore.prototype, 'put').mockImplementation(
-      () => {
-        throw new Error('broken');
-      },
-    );
+    spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new Error('broken');
+    });
 
     const outcome = await requestDeletion(draft.id);
 
-    put.mockRestore();
     expect(outcome).toBe('failed');
     expect(requests).toEqual([]);
   });
@@ -291,7 +311,7 @@ describe('a word with a recording', () => {
   const failFileWrites = (times: number) => {
     const { put } = IDBObjectStore.prototype;
     let left = times;
-    return spyOn(IDBObjectStore.prototype, 'put').mockImplementation(
+    spyOn(IDBObjectStore.prototype, 'put').mockImplementation(
       function putOrRefuse(this: IDBObjectStore, ...args) {
         if (this.name === 'files' && left > 0) {
           left -= 1;
@@ -323,7 +343,7 @@ describe('a word with a recording', () => {
   });
 
   test('takes the place of the copies when the device is full', async () => {
-    const put = failFileWrites(1);
+    failFileWrites(1);
 
     const place = await keepNewWord(
       createDraft(),
@@ -331,13 +351,12 @@ describe('a word with a recording', () => {
       RECORDING,
     );
 
-    put.mockRestore();
     expect(place).toBe('device');
     expect(copiesGivenUp).toBe(1);
   });
 
   test('is handed to the server when the device stays full, and the form sends the file', async () => {
-    const put = failFileWrites(2);
+    failFileWrites(2);
     answer = accept;
 
     const place = await keepNewWord(
@@ -346,18 +365,16 @@ describe('a word with a recording', () => {
       RECORDING,
     );
 
-    put.mockRestore();
     expect(place).toBe('server');
     expect(await hasUnsentWords()).toBe(false);
   });
 
   test('a full device without a network is named as the reason', async () => {
-    const put = failFileWrites(2);
+    failFileWrites(2);
 
     const kept = keepNewWord(createDraft(), await identifyAuthor(), RECORDING);
 
-    await expect(kept).rejects.toMatchObject({ reason: 'no-room' });
-    put.mockRestore();
+    expect(await readRejection(kept)).toMatchObject({ reason: 'no-room' });
   });
 
   test('a read of the words does not wait for its upload', async () => {
@@ -407,16 +424,13 @@ describe('a word with a recording', () => {
   });
 
   test('a device that is broken is not called full', async () => {
-    const put = spyOn(IDBObjectStore.prototype, 'put').mockImplementation(
-      () => {
-        throw new Error('broken');
-      },
-    );
+    spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new Error('broken');
+    });
 
     const kept = keepNewWord(createDraft(), await identifyAuthor(), RECORDING);
 
-    await expect(kept).rejects.toMatchObject({ reason: 'blocked' });
-    put.mockRestore();
+    expect(await readRejection(kept)).toMatchObject({ reason: 'blocked' });
   });
 
   test('a recording over the total is called too large for the device', async () => {
@@ -429,7 +443,7 @@ describe('a word with a recording', () => {
       file,
     });
 
-    await expect(kept).rejects.toMatchObject({ reason: 'no-room' });
+    expect(await readRejection(kept)).toMatchObject({ reason: 'no-room' });
   });
 
   test('a sign-out waits for its recording and then asks nothing', async () => {
@@ -445,15 +459,14 @@ describe('a word with a recording', () => {
   });
 
   test('an answer of the server is reported as it is', async () => {
-    const put = failFileWrites(2);
+    failFileWrites(2);
     answer = async () => {
       throw Object.assign(new Error('unavailable'), { status: 503 });
     };
 
     const kept = keepNewWord(createDraft(), await identifyAuthor(), RECORDING);
 
-    await expect(kept).rejects.toMatchObject({ status: 503 });
-    put.mockRestore();
+    expect(await readRejection(kept)).toMatchObject({ status: 503 });
   });
 
   test.each([
