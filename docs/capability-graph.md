@@ -73,6 +73,7 @@ placeholder awaiting its ticket.
 - `components/landing/copy.en.ts`
 - `components/landing/copy.fr.ts`
 - `components/landing/copy.uk.ts`
+- `components/people/Fields.vue`
 - `components/profile/Identity.vue`
 - `components/profile/OptionGroup.vue`
 - `composables/useCompose.ts`

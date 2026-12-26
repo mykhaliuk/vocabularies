@@ -163,8 +163,11 @@ source. Until a device has a list, right after the update, those speakers stay t
 - The first render comes from the server. In the app the kept list shows first, then the answer
   replaces it in place, in the order that is on the screen.
 - The data of the screen joins `clearPrivateMemory`.
+- Adding opens the same sheet as a correction, and not a panel below the list as in the prototype: with many
+  people that panel is far below the thumb. The owner chose this on 2026-12-26 from mockups. The rose panel in
+  the form of a word stays.
 - The sheet has the fields of the form of a word. `SpeakerChips.vue` gives its fields to
-  `components/people/PersonFields.vue` first, in a commit of its own with the same behaviour.
+  `components/people/Fields.vue` first, in a commit of its own with the same behaviour.
 - Without a kept list and before the answer the screen says that it loads.
 - "Remove" is the second state of the same button, as in the design, with the consequence below it.
   Closing the sheet resets it. While a request runs, the sheet cannot be closed or sent twice.

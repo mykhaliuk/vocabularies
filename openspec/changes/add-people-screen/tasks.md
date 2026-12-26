@@ -2,8 +2,8 @@
 
 ## 1. The shared fields, alone
 
-- [ ] 1.1 Move the fields of a person from `SpeakerChips.vue` to `components/people/PersonFields.vue` without a change of behaviour; the present e2e of the form stay green without edits, and an e2e that adds a person with all three fields exists before the move and taps a suggested relation
-- [ ] 1.2 Commit it as a refactor of its own
+- [x] 1.1 Move the fields of a person from `SpeakerChips.vue` to `components/people/Fields.vue` without a change of behaviour; the present e2e of the form stay green without edits, and an e2e that adds a person with all three fields exists before the move and taps a suggested relation
+- [x] 1.2 Commit it as a refactor of its own
 
 ## 2. Server
 
