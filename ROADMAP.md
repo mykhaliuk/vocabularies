@@ -21,7 +21,7 @@ Smoke-test scaffold (v0). Each milestone is independently verifiable and tagged 
 | M15 | Feed (read path)                | ✅ done    | `m15` | seeded entries render with media playback; empty state; `processing` placeholder                      |
 | M16 | Compose (write path)            | ✅ done    | `m16` | phone: compose → upload 20s video → feed shows processing → ready → plays                             |
 | M17 | Word detail + entry actions     | ✅ done    | `m17` | card → detail → edit story/speaker, replace media, correct saidAt, delete; `graph:check` green        |
-| M18 | Your people                     | 🚧 on dev  | `m18` | speaker rename/remove with snapshot policy; «My people» screen, linked from the profile               |
+| M18 | Your people                     | ✅ done    | `m18` | speaker rename/remove with snapshot policy; «My people» screen, linked from the profile               |
 | M19 | Collections + Saved tab         | ⏳ planned | `m19` | collections entity + backfill; compose chips; Saved tab tiles; link from the profile                  |
 | M20 | Profile (retire `/me`)          | ⏳ planned | `m20` | profile tab holds the settings (name, photo, language, theme, sign-out); `/me` deleted                |
 | M21 | Memory loop (on-this-day)       | ⏳ planned | `m21` | on-this-day band in the feed, backed by an index on (owner, month/day of said_at)                     |
