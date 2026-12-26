@@ -130,6 +130,8 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
 
 .person__input {
   width: 100%;
+  min-width: 0;
+  min-height: 48px;
   box-sizing: border-box;
   padding: 12px 13px;
   border: 1.5px solid var(--hairline-2);
@@ -140,7 +142,13 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
   font-size: var(--text-base);
   color: var(--ink);
   color-scheme: light dark;
+  appearance: none;
   transition: border-color var(--dur-fast);
+}
+
+.person__input::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
 }
 
 .person__input:focus {
