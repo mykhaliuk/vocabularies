@@ -94,6 +94,7 @@ placeholder awaiting its ticket.
 - `layouts/app-detail.vue`
 - `layouts/app.vue`
 - `layouts/default.vue`
+- `pages/dev/recorder-spike.vue`
 - `pages/discover.vue`
 - `pages/fr.vue`
 - `pages/index.vue`
