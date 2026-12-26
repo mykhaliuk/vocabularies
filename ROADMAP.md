@@ -23,7 +23,7 @@ Smoke-test scaffold (v0). Each milestone is independently verifiable and tagged 
 | M17 | Word detail + entry actions     | ✅ done    | `m17` | card → detail → edit story/speaker, replace media, correct saidAt, delete; `graph:check` green        |
 | M18 | Your people                     | ✅ done    | `m18` | speaker rename/remove with snapshot policy; «My people» screen, linked from the profile               |
 | M19 | Collections + Saved tab         | ⏳ planned | `m19` | collections entity + backfill; compose chips; Saved tab tiles; link from the profile                  |
-| M20 | Profile (retire `/me`)          | ⏳ planned | `m20` | profile tab holds the settings (name, photo, language, theme, sign-out); `/me` deleted                |
+| M20 | Profile (retire `/me`)          | ✅ done    | `m20` | profile tab holds the settings (name, photo, language, theme, sign-out); `/me` deleted                |
 | M21 | Memory loop (on-this-day)       | ⏳ planned | `m21` | on-this-day band in the feed, backed by an index on (owner, month/day of said_at)                     |
 | M22 | Release readiness → v1          | ⏳ planned | `m22` | open sign-up ready: privacy, terms, account deletion; scheduled backups; PRs are back (ADR-0022)      |
 
