@@ -638,7 +638,7 @@ test.describe('signing out', () => {
     await expect(app.getByText(STILL_HERE)).toBeVisible();
   });
 
-  test('a session that was refused before does not hold the person', async ({
+  test('a session that was refused while the form is open leads to sign-in after it', async ({
     app,
   }) => {
     await openProfile(app);
@@ -647,8 +647,9 @@ test.describe('signing out', () => {
     await expect
       .poll(() => app.evaluate(() => localStorage.getItem('vocabu-session')))
       .toBe('out');
+    await expect(sheet).toBeVisible();
+    await expect(app).toHaveURL(/\/profile$/);
     await sheet.getByRole('button', { name: /^cancel$/i }).click();
-    await pressSignOut(app);
 
     await expectSignIn(app);
   });

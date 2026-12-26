@@ -19,11 +19,6 @@ export const entries = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     word: text('word').notNull(),
     gloss: text('gloss'),
-    // Who said it (VKB-97). `sid` points at the speaker; `speaker`/`tone`
-    // are a denormalised copy taken at creation so a removed speaker still
-    // renders as a name (with no relation or age). The speaker record wins
-    // whenever `sid` still resolves. Both NULL → the word is the user's own
-    // ("You" is rendered client-side, never stored — it is locale copy).
     sid: uuid('sid').references(() => speakers.id, { onDelete: 'set null' }),
     speaker: text('speaker'),
     tone: speakerTone('tone'),

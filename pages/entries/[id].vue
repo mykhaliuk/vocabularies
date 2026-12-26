@@ -443,7 +443,7 @@ const isConfirmOpen = ref(false);
 const isDeleting = ref(false);
 const hasDeleteError = ref(false);
 
-const leaveTheDeletedWord = () => leaveToFeed(router, navigateTo);
+const leaveTheDeletedWord = () => leaveScreen(router, navigateTo);
 
 const confirmDelete = async () => {
   if (isDeleting.value) return;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PERSON_NAME_MAX, PERSON_REL_MAX } from '~/shared/person-limits';
 import { speakerAgeAt } from '~/shared/speaker-age';
 
 const name = defineModel<string>('name', { required: true });
@@ -45,6 +46,7 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
         id="speaker-name"
         ref="nameInput"
         v-model="name"
+        :maxlength="PERSON_NAME_MAX"
         class="person__input"
         :placeholder="t('app.compose.speaker.namePlaceholder')"
         autocomplete="off"
@@ -61,6 +63,7 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
       <input
         id="speaker-rel"
         v-model="rel"
+        :maxlength="PERSON_REL_MAX"
         class="person__input"
         :placeholder="t('app.compose.speaker.relPlaceholder')"
         autocomplete="off"
@@ -89,6 +92,7 @@ defineExpose({ focusName: () => nameInput.value?.focus() });
         id="speaker-birthday"
         v-model="birthday"
         type="date"
+        max="9999-12-31"
         class="person__input"
       />
       <p class="person__hint">{{ birthdayHint }}</p>

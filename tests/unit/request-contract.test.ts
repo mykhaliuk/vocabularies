@@ -188,6 +188,14 @@ describeBody('entries/index.post', {
       { word: 'w', gloss: '', story: 's', collection: 'c', sid: UUID },
     ],
     same({ word: 'w', sid: LOOSE_UUID }),
+    [
+      {
+        word: 'w',
+        sid: UUID,
+        speaker: { name: ' Mira ', tone: 'rose', rel: 'x' },
+      },
+      { word: 'w', sid: UUID, speaker: { name: 'Mira', tone: 'rose' } },
+    ],
     same({ word: 'w', media: UPLOAD }),
     same({ id: UUID, word: 'w', saidAt: '2026-01-02' }),
     [{ word: ` ${'w'.repeat(200)} ` }, { word: 'w'.repeat(200) }],
@@ -201,6 +209,9 @@ describeBody('entries/index.post', {
     { word: 'w', story: 's'.repeat(5001) },
     { word: 'w', sid: 'not-a-uuid' },
     { word: 'w', sid: null },
+    { word: 'w', sid: UUID, speaker: { name: ' ', tone: 'rose' } },
+    { word: 'w', sid: UUID, speaker: { name: 'n'.repeat(201), tone: 'rose' } },
+    { word: 'w', sid: UUID, speaker: { name: 'Mira', tone: null } },
     { word: 'w', id: UUID, media: UPLOAD },
     { word: 'w', saidAt: '2999-01-01' },
     ...BAD_UPLOADS.map((media) => ({ word: 'w', media })),
@@ -218,12 +229,31 @@ describeBody('speakers/index.post', {
       { name: ' Mila ', rel: ' ', birthday: '2020-02-29' },
       { name: 'Mila', rel: '', birthday: '2020-02-29' },
     ],
+    same({ id: UUID, name: 'Mila' }),
+  ],
+  rejects: [
+    {},
+    { id: 'nope', name: 'Mila' },
+    { name: ' ' },
+    { name: 'Mila', rel: null },
+    { name: 'Mila', birthday: '2021-02-29' },
+  ],
+});
+
+describeBody('speakers/[id].patch', {
+  accepts: [
+    [{ name: ' Mila ' }, { name: 'Mila' }],
+    same({ rel: null, birthday: null }),
+    same({ name: 'n'.repeat(200), rel: '', birthday: '2020-02-29' }),
   ],
   rejects: [
     {},
     { name: ' ' },
-    { name: 'Mila', rel: null },
-    { name: 'Mila', birthday: '2021-02-29' },
+    { name: null },
+    { name: 'n'.repeat(201) },
+    { rel: 'r'.repeat(201) },
+    { birthday: '2021-02-29' },
+    { tone: 'rose' },
   ],
 });
 
@@ -268,6 +298,8 @@ describe.each([
   'entries/[id].delete',
   'entries/[id]/media.post',
   'entries/[id]/media.delete',
+  'speakers/[id].patch',
+  'speakers/[id].delete',
 ])('%s params', (route) => {
   test.each([UUID, UUID.toUpperCase(), LOOSE_UUID])(
     'accepts %s',

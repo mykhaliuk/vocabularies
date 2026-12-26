@@ -4,10 +4,10 @@ import { ArrowLeft } from 'lucide-vue-next';
 // Two variants of the same 54px frosted bar (prototype chrome.jsx):
 //   default — centred logo + wordmark, the authed tab shell.
 //   back    — back arrow left, title centred, `right` slot on the end.
-const props = withDefaults(defineProps<{ back?: boolean; title?: string }>(), {
-  back: false,
-  title: undefined,
-});
+const props = withDefaults(
+  defineProps<{ back?: boolean; backTo?: string; title?: string }>(),
+  { back: false, backTo: '/feed', title: undefined },
+);
 
 const { t } = useI18n();
 const router = useRouter();
@@ -15,7 +15,7 @@ const router = useRouter();
 const hasNav = computed(() => props.back || props.title !== undefined);
 
 const goBack = () => {
-  void leaveToFeed(router, navigateTo);
+  void leaveScreen(router, navigateTo, props.backTo);
 };
 </script>
 

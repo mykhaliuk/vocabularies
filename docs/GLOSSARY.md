@@ -13,6 +13,10 @@ crystallizes during planning, add it here in the same PR.
   plain warm language. Not a formal definition.
 - **speaker** — the person the word belongs to; whose way of talking is
   being remembered.
+- **my people** — the list of the speakers that the owner of the dictionary keeps. A
+  person in it can be corrected or removed.
+- **removed person** — a speaker who is no longer in the list. Their words keep the
+  name, and lose the relation and the age.
 - **loved** — the heart-marked state of an entry. The term is _loved_ — not
   "liked", "starred", or "favorited" — and only the heart ever fills.
 - **kept words** — the copy of the person's words on their device. It can be

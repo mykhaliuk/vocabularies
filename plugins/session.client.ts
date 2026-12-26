@@ -52,6 +52,7 @@ const watchRequests = () => {
 
 const finishErase = async () => {
   if (isEraseOwed()) await eraseKeptWords(oweErase());
+  if (readDeviceSession() !== null) await removeOutdatedPeople();
   await sweepMoments();
   if (readDeviceSession() !== 'in') await forgetSentRecordings();
 };

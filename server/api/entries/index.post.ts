@@ -5,6 +5,7 @@ import { requireNamedOwner } from '~/server/utils/entry-owner';
 import { SaidAt } from '~/server/utils/entry-patch';
 import { toEntryView, toMediaView } from '~/server/utils/entry-view';
 import { toHttpError } from '~/server/utils/http-errors';
+import { WrittenSpeaker } from '~/server/utils/person-body';
 import {
   ALLOWED_MEDIA_CONTENT_TYPES,
   MAX_ORIGINAL_BYTES,
@@ -26,6 +27,7 @@ const Body = z
     word: z.string().trim().min(1).max(WORD_MAX),
     gloss: z.string().trim().max(GLOSS_MAX).optional(),
     sid: z.guid().optional(),
+    speaker: WrittenSpeaker.optional(),
     story: z.string().trim().max(STORY_MAX).optional(),
     saidAt: SaidAt.optional(),
     collection: z.string().trim().max(200).optional(),
@@ -54,6 +56,7 @@ export default defineEventHandler(async (event) => {
     word: body.word,
     gloss: body.gloss || null,
     sid: body.sid || null,
+    writtenSpeaker: body.speaker ?? null,
     story: body.story || null,
     saidAt: body.saidAt ?? null,
     collection: body.collection || null,

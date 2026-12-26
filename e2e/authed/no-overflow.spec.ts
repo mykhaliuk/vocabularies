@@ -20,6 +20,7 @@ test('no authed screen scrolls horizontally', async ({ authedPage }) => {
     '/feed',
     '/discover',
     '/profile',
+    '/people',
     '/saved',
     `/entries/${entry.id}`,
   ];

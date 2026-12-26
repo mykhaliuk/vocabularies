@@ -99,6 +99,8 @@ await ready;
       </template>
     </section>
 
+    <ProfilePeopleLink />
+
     <ProfileOptionGroup
       :title="$t('app.profile.language.title')"
       :options="languageOptions"

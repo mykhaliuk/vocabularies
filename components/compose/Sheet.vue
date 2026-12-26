@@ -59,6 +59,7 @@ const videoLimitLabel = computed(() => {
 
 const word = ref('');
 const sid = ref<string | undefined>();
+const confirmedSid = ref<string | undefined>();
 const gloss = ref('');
 const story = ref('');
 const file = ref<File | null>(null);
@@ -108,25 +109,58 @@ const chosenSpeaker = computed(() => {
   return { name, tone, rel, birthday };
 });
 
-const addSpeakers = (speakers: KnownSpeaker[]) => {
-  const known = new Set(speakersList.value.map(({ id }) => id));
-  const missing = speakers.filter(({ id }) => !known.has(id));
-  speakersList.value = [...speakersList.value, ...missing];
+const openedSid = () => editedEntry.value?.sid ?? undefined;
+
+const showPeople = (people: KnownSpeaker[]) => {
+  const isOfOpening = confirmedSid.value === openedSid();
+  const isUntouched = isOfOpening && sid.value === confirmedSid.value;
+  speakersList.value = mergePeople(
+    speakersList.value,
+    people,
+    isUntouched ? undefined : sid.value,
+  );
+  if (sid.value === undefined) chooseSpeaker(undefined);
 };
 
 const loadSpeakers = async () => {
-  addSpeakers(await readKeptSpeakers());
-  try {
-    const res = await $fetch<{ speakers: SpeakerView[] }>('/api/speakers', {
-      credentials: 'include',
-    });
-    addSpeakers(res.speakers);
-  } catch (error) {
-    console.error('[ComposeSheet] speakers load failed', error);
-  }
+  showPeople(await readKeptSpeakers());
+  const people = await readPeople();
+  if (people) showPeople((await readKeptPeople()) ?? people);
 };
 
-const onSpeakerCreated = (speaker: SpeakerView) => addSpeakers([speaker]);
+watch(peopleVersion, async () => {
+  if (!isOpen.value) return;
+  const people = await readKeptPeople();
+  if (people) showPeople(people);
+});
+
+const onSpeakerCreated = (speaker: SpeakerView) => {
+  if (speakersList.value.some(({ id }) => id === speaker.id)) return;
+  speakersList.value = [...speakersList.value, speaker];
+};
+
+const keptName = computed(() => {
+  const isInList = speakersList.value.some(
+    ({ id }) => id === confirmedSid.value,
+  );
+  const isOfOpening = confirmedSid.value === openedSid();
+  return isOfOpening && !isInList
+    ? editedEntry.value?.speaker?.name
+    : undefined;
+});
+
+const chooseSpeaker = (personId: string | undefined) => {
+  const isBackToKept = personId === undefined && keptName.value !== undefined;
+  sid.value = isBackToKept ? confirmedSid.value : personId;
+};
+
+const SPEAKER_NOT_FOUND = 'SPEAKER_NOT_FOUND';
+
+const forgetGoneSpeaker = () => {
+  sid.value = confirmedSid.value;
+  saveError.value = t('app.compose.speaker.gone');
+  void readPeople();
+};
 
 const isBusy = computed(
   () =>
@@ -177,7 +211,8 @@ const liveStatus = computed(() => {
 const fillForm = () => {
   const entry = editedEntry.value;
   word.value = entry?.word ?? '';
-  sid.value = entry?.sid ?? undefined;
+  confirmedSid.value = entry?.sid ?? undefined;
+  sid.value = confirmedSid.value;
   gloss.value = entry?.gloss ?? '';
   story.value = entry?.story ?? '';
   file.value = null;
@@ -232,7 +267,7 @@ const hasFieldChanges = computed(() => {
     word.value !== entry.word ||
     gloss.value !== (entry.gloss ?? '') ||
     story.value !== (entry.story ?? '') ||
-    sid.value !== (entry.sid ?? undefined)
+    sid.value !== confirmedSid.value
   );
 });
 
@@ -312,9 +347,6 @@ const onKeep = async () => {
   await navigateTo('/feed');
 };
 
-// Always sends `sid`, as a uuid or an explicit null: the route reads the key
-// being present as "re-point the speaker", and its absence as "leave it" —
-// which would make deselecting a person impossible from here.
 const writeFields = (entryId: string) =>
   keepWordChange(
     () =>
@@ -328,7 +360,9 @@ const writeFields = (entryId: string) =>
             word: word.value.trim(),
             gloss: gloss.value.trim(),
             story: story.value.trim(),
-            sid: sid.value ?? null,
+            ...(sid.value === confirmedSid.value
+              ? {}
+              : { sid: sid.value ?? null }),
           },
         },
       ),
@@ -378,7 +412,9 @@ const commitChanges = async (entryId: string) => {
   isCommitting.value = true;
   try {
     if (hasFieldChanges.value) {
+      const writtenSid = sid.value;
       await writeFields(entryId);
+      confirmedSid.value = writtenSid;
       hasWrittenFields.value = true;
     }
     if (file.value === null && isKeptMediaDropped.value) {
@@ -388,7 +424,8 @@ const commitChanges = async (entryId: string) => {
     return true;
   } catch (error) {
     console.error('[ComposeSheet] saving the changes failed', error);
-    saveError.value = t('app.compose.saveFailed');
+    if (readFailure(error).code === SPEAKER_NOT_FOUND) forgetGoneSpeaker();
+    else saveError.value = t('app.compose.saveFailed');
     return false;
   } finally {
     isCommitting.value = false;
@@ -485,7 +522,9 @@ const onPrimary = async () => {
             class="compose__chips"
             :speakers="speakersList"
             :selected="sid"
-            @update:selected="sid = $event"
+            :kept-name="keptName"
+            :is-kept-chosen="sid === confirmedSid"
+            @update:selected="chooseSpeaker"
             @created="onSpeakerCreated"
           />
         </div>

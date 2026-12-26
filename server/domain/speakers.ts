@@ -13,31 +13,48 @@ export interface SpeakerInput {
   birthday: string | null;
 }
 
+export type SpeakerPatch = Partial<SpeakerInput>;
+
+export interface NewSpeaker extends SpeakerInput {
+  id: string | null;
+}
+
+export interface SpeakerWithWordCount {
+  speaker: SpeakerRow;
+  wordCount: number;
+}
+
 const TONE_CYCLE = speakerTone.enumValues;
 
-// The chip row's order: most recently used first (the newest entry that
-// points at the speaker), never-used speakers after that by creation. The
-// order settles between sessions — the client fetches once per sheet
-// opening, so chips never move under the thumb (speaker-spec §Creation
-// flow). A correlated subquery is fine at chip-row cardinality.
-export const listSpeakers = async (ownerId: string): Promise<SpeakerRow[]> => {
-  const db = useDb();
-  return db
-    .select()
+const createNotFoundError = () =>
+  new DomainError(DOMAIN_ERROR_CODES.speakerNotFound, 'speaker not found');
+
+const isOwnSpeaker = (ownerId: string, speakerId: string) =>
+  and(eq(speakers.id, speakerId), eq(speakers.ownerId, ownerId));
+
+export const listSpeakers = async (
+  ownerId: string,
+): Promise<SpeakerWithWordCount[]> =>
+  useDb()
+    .select({
+      speaker: speakers,
+      wordCount: sql<number>`count(${entries.id})::int`,
+    })
     .from(speakers)
+    .leftJoin(
+      entries,
+      and(eq(entries.sid, speakers.id), eq(entries.ownerId, speakers.ownerId)),
+    )
     .where(eq(speakers.ownerId, ownerId))
+    .groupBy(speakers.id)
     .orderBy(
-      sql`(SELECT max(${entries.createdAt}) FROM ${entries} WHERE ${entries.sid} = ${speakers.id}) DESC NULLS LAST`,
+      sql`max(${entries.createdAt}) DESC NULLS LAST`,
       desc(speakers.createdAt),
     );
-};
 
-// Name is the only requirement; a speaker with just a name is a complete
-// speaker. Tone is assigned at creation, cycling rose → blue → ink by how
-// many people the owner already keeps.
 export const createSpeaker = async (
   ownerId: string,
-  input: SpeakerInput,
+  { id, name, rel, birthday }: NewSpeaker,
 ): Promise<SpeakerRow> => {
   const db = useDb();
   const [counted] = await db
@@ -49,34 +66,70 @@ export const createSpeaker = async (
   const [row] = await db
     .insert(speakers)
     .values({
+      id: id ?? undefined,
       ownerId,
-      name: input.name,
-      rel: input.rel,
-      birthday: input.birthday,
+      name,
+      rel,
+      birthday,
       tone,
     })
+    .onConflictDoNothing({ target: speakers.id })
     .returning();
-  if (!row) throw new Error('[domain.speakers] insert returned no row');
+  if (row) return row;
+  if (id) return getOwnSpeaker(ownerId, id);
+  throw new Error('[domain.speakers] insert returned no row');
+};
+
+export const updateSpeaker = async (
+  ownerId: string,
+  speakerId: string,
+  patch: SpeakerPatch,
+): Promise<SpeakerRow> => {
+  const [row] = await useDb()
+    .update(speakers)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(isOwnSpeaker(ownerId, speakerId))
+    .returning();
+  if (!row) throw createNotFoundError();
   return row;
 };
 
-// Ownership gate for attribution: an entry may only point at the caller's
-// own speaker. Not-found and not-yours are the same answer on purpose.
+export const removeSpeaker = async (
+  ownerId: string,
+  speakerId: string,
+): Promise<void> => {
+  await useDb().transaction(async (tx) => {
+    const [speaker] = await tx
+      .select({ name: speakers.name, tone: speakers.tone })
+      .from(speakers)
+      .where(isOwnSpeaker(ownerId, speakerId))
+      .for('update');
+    if (!speaker) throw createNotFoundError();
+    await tx
+      .update(entries)
+      .set({ sid: null, speaker: speaker.name, tone: speaker.tone })
+      .where(and(eq(entries.ownerId, ownerId), eq(entries.sid, speakerId)));
+    await tx.delete(speakers).where(isOwnSpeaker(ownerId, speakerId));
+  });
+};
+
+export const findOwnSpeaker = async (
+  ownerId: string,
+  speakerId: string,
+): Promise<SpeakerRow | null> => {
+  const [row] = await useDb()
+    .select()
+    .from(speakers)
+    .where(isOwnSpeaker(ownerId, speakerId))
+    .limit(1);
+  return row ?? null;
+};
+
 export const getOwnSpeaker = async (
   ownerId: string,
   speakerId: string,
 ): Promise<SpeakerRow> => {
-  const db = useDb();
-  const [row] = await db
-    .select()
-    .from(speakers)
-    .where(and(eq(speakers.id, speakerId), eq(speakers.ownerId, ownerId)))
-    .limit(1);
-  if (!row) {
-    throw new DomainError(
-      DOMAIN_ERROR_CODES.speakerNotFound,
-      'speaker not found',
-    );
-  }
+  const row = await findOwnSpeaker(ownerId, speakerId);
+  if (!row) throw createNotFoundError();
   return row;
 };

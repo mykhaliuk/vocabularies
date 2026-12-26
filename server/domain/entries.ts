@@ -6,21 +6,23 @@ import { speakers } from '~/db/schema/speakers';
 import { useDb } from '~/server/utils/db';
 import { DOMAIN_ERROR_CODES, DomainError } from './errors';
 import { bindUploadOnce, mintUploadSlot } from './media';
-import { getOwnSpeaker } from './speakers';
+import { findOwnSpeaker, getOwnSpeaker } from './speakers';
 import type { InferSelectModel } from 'drizzle-orm';
+import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { AuthUser } from '~/server/utils/auth';
 import type { MediaRow, UploadSlot, UploadSlotInput } from './media';
 import type { SpeakerRow } from './speakers';
 
 export type EntryRow = InferSelectModel<typeof entries>;
 
+export type SpeakerSnapshot = Pick<SpeakerRow, 'name' | 'tone'>;
+
 export interface EntryInput {
   id: string | null;
   word: string;
   gloss: string | null;
-  // Attribution is by speaker id (VKB-97); free text is gone. Null means
-  // the word is the user's own — rendered as "You", never stored.
   sid: string | null;
+  writtenSpeaker: SpeakerSnapshot | null;
   story: string | null;
   saidAt: string | null;
   collection: string | null;
@@ -66,6 +68,17 @@ const findCreatedEntry = async (
   return getOwnEntry(ownerId, id);
 };
 
+const resolveSpeaker = async (
+  ownerId: string,
+  { sid, writtenSpeaker }: Pick<EntryInput, 'sid' | 'writtenSpeaker'>,
+) => {
+  if (sid === null) return { speaker: null, snapshot: null };
+  const speaker = writtenSpeaker
+    ? await findOwnSpeaker(ownerId, sid)
+    : await getOwnSpeaker(ownerId, sid);
+  return { speaker, snapshot: speaker ?? writtenSpeaker };
+};
+
 export const createEntry = async (
   user: AuthUser,
   input: EntryInput,
@@ -76,7 +89,7 @@ export const createEntry = async (
   const created = id ? await findCreatedEntry(user.id, id) : null;
   if (created) return { ...created, upload: null };
 
-  const speaker = input.sid ? await getOwnSpeaker(user.id, input.sid) : null;
+  const { speaker, snapshot } = await resolveSpeaker(user.id, input);
   const [entry] = await db
     .insert(entries)
     .values({
@@ -84,9 +97,9 @@ export const createEntry = async (
       ownerId: user.id,
       word: input.word,
       gloss: input.gloss,
-      sid: speaker ? speaker.id : null,
-      speaker: speaker ? speaker.name : null,
-      tone: speaker ? speaker.tone : null,
+      sid: speaker?.id ?? null,
+      speaker: snapshot?.name ?? null,
+      tone: snapshot?.tone ?? null,
       story: input.story,
       saidAt: input.saidAt ?? undefined,
       collection: input.collection,
@@ -304,14 +317,6 @@ export const removeNamedMedia = async (
     );
 };
 
-// The domain's own shape for a partial update — deliberately NOT derived
-// from the transport zod schema (server/utils/entry-patch.ts), the same way
-// EntryInput above is a plain interface rather than z.infer<typeof Body>: a
-// field added to the HTTP contract must not silently widen what this
-// function accepts. The route maps its validated body onto this shape
-// explicitly. Every field absent means "leave untouched"; `sid: null` is the
-// one field where an explicit null is itself a real value (see
-// updateOwnEntry below).
 export interface EntryPatch {
   word?: string;
   gloss?: string | null;
@@ -320,33 +325,33 @@ export interface EntryPatch {
   sid?: string | null;
 }
 
-// Partial update (VKB-100, entry-actions-spec §"Edit: what moves, what
-// holds"): absent keys stay untouched. Re-pointing `sid` re-snapshots the
-// denormalised speaker/tone columns the same way createEntry does at
-// insert — `sid: null` detaches the speaker (falls back to "You"), which is
-// a real instruction distinct from `sid` being absent (leave the current
-// speaker alone). `id`, `createdAt` and media are never touched here; the
-// final read reuses getOwnEntry so the returned view matches GET exactly —
-// same live speaker join, same media join.
+const keepOfRemovedSpeaker = (
+  column: typeof entries.speaker | typeof entries.tone,
+) => sql`CASE WHEN ${entries.sid} IS NULL THEN ${column} END`;
+
+const DETACHED_SPEAKER = {
+  sid: null,
+  speaker: keepOfRemovedSpeaker(entries.speaker),
+  tone: keepOfRemovedSpeaker(entries.tone),
+};
+
 export const updateOwnEntry = async (
   ownerId: string,
   entryId: string,
   patch: EntryPatch,
 ): Promise<EntryWithMedia> => {
   const db = useDb();
-  const values: Partial<typeof entries.$inferInsert> = {
-    updatedAt: new Date(),
-  };
+  const values: PgUpdateSetSource<typeof entries> = { updatedAt: new Date() };
   if (patch.word !== undefined) values.word = patch.word;
   if (patch.gloss !== undefined) values.gloss = patch.gloss;
   if (patch.story !== undefined) values.story = patch.story;
   if (patch.saidAt !== undefined) values.saidAt = patch.saidAt;
 
-  if ('sid' in patch) {
-    const speaker = patch.sid ? await getOwnSpeaker(ownerId, patch.sid) : null;
-    values.sid = speaker ? speaker.id : null;
-    values.speaker = speaker ? speaker.name : null;
-    values.tone = speaker ? speaker.tone : null;
+  if (patch.sid) {
+    const { id, name, tone } = await getOwnSpeaker(ownerId, patch.sid);
+    Object.assign(values, { sid: id, speaker: name, tone });
+  } else if (patch.sid === null) {
+    Object.assign(values, DETACHED_SPEAKER);
   }
 
   const updated = await db

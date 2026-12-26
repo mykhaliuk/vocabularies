@@ -37,8 +37,10 @@ None — every route has a caller and every call resolves.
 | `POST /api/media/process` | _none — QStash worker callback; the caller is the queue, never the client._ | `media.processUploadedMedia` |
 | `GET /api/media/status` | `composables/useKeptMoments.ts`<br>`pages/dev/media-spike.vue` | `media.getOwnMedia` |
 | `POST /api/media/upload` | `pages/dev/media-spike.vue` | `media.mintUploadSlot` |
-| `GET /api/speakers` | `components/compose/Sheet.vue` | `speakers.listSpeakers` |
-| `POST /api/speakers` | `components/compose/SpeakerChips.vue` | `speakers.createSpeaker` |
+| `GET /api/speakers` | `composables/usePeopleList.ts`<br>`composables/useWords.ts` | `speakers.listSpeakers` |
+| `POST /api/speakers` | `composables/usePeople.ts` | `speakers.createSpeaker` |
+| `DELETE /api/speakers/:id` | `composables/usePeople.ts` | `speakers.removeSpeaker` |
+| `PATCH /api/speakers/:id` | `composables/usePeople.ts` | `speakers.updateSpeaker` |
 
 Routes marked _direct db_ reach tables from transport instead of a
 domain operation. They are the grandfathered set in
@@ -60,6 +62,7 @@ placeholder awaiting its ticket.
 - `components/compose/DiscardSheet.vue`
 - `components/compose/MediaAttach.vue`
 - `components/compose/PremiumSheet.vue`
+- `components/compose/SpeakerChips.vue`
 - `components/entry/ActionsMenu.vue`
 - `components/entry/DeleteSheet.vue`
 - `components/feed/AudioPlayer.vue`
@@ -74,12 +77,15 @@ placeholder awaiting its ticket.
 - `components/landing/copy.fr.ts`
 - `components/landing/copy.uk.ts`
 - `components/people/Fields.vue`
+- `components/people/Sheet.vue`
 - `components/profile/Identity.vue`
 - `components/profile/OptionGroup.vue`
+- `components/profile/PeopleLink.vue`
 - `composables/useCompose.ts`
 - `composables/useEntryRemoval.ts`
 - `composables/useMomentSource.ts`
 - `composables/useOutbox.ts`
+- `composables/usePersonDraft.ts`
 - `composables/usePwa.ts`
 - `composables/useSignOut.ts`
 - `composables/useSpeakerLine.ts`
@@ -92,6 +98,7 @@ placeholder awaiting its ticket.
 - `pages/fr.vue`
 - `pages/index.vue`
 - `pages/login.vue`
+- `pages/people.vue`
 - `pages/profile.vue`
 - `pages/saved.vue`
 - `pages/uk.vue`
@@ -103,6 +110,7 @@ placeholder awaiting its ticket.
 - `shared/magic-link.ts`
 - `shared/media-types.ts`
 - `shared/new-session.ts`
+- `shared/person-limits.ts`
 - `shared/pwa-caches.ts`
 - `shared/sentry-scrub.ts`
 - `shared/speaker-age.ts`
@@ -113,11 +121,11 @@ placeholder awaiting its ticket.
 | --- | --- | --- | --- | --- |
 | `server/domain/auth.ts` | domain | `armClaimConfirmation`<br>`claimAndMintSession`<br>`consumeConfirmAttempt`<br>`consumeSigninToken`<br>`createSessionForEmail`<br>`endSession`<br>`findArmedClaim`<br>`mintSigninToken`<br>`resolveSession` | `magicLinkTokens`, `sessions`, `signinClaims`, `users` | — |
 | `server/domain/entitlements.ts` | domain | `loadEntitlements` | `users` | — |
-| `server/domain/entries.ts` | domain | `attachEntryMedia`<br>`attachWaitingMedia`<br>`createEntry`<br>`deleteOwnEntry`<br>`getFeedPage`<br>`getOwnEntry`<br>`removeEntryMedia`<br>`removeNamedMedia`<br>`updateOwnEntry` | `entries`, `media`, `speakers` | `media.bindUploadOnce`<br>`media.mintUploadSlot`<br>`speakers.getOwnSpeaker` |
+| `server/domain/entries.ts` | domain | `attachEntryMedia`<br>`attachWaitingMedia`<br>`createEntry`<br>`deleteOwnEntry`<br>`getFeedPage`<br>`getOwnEntry`<br>`removeEntryMedia`<br>`removeNamedMedia`<br>`updateOwnEntry` | `entries`, `media`, `speakers` | `media.bindUploadOnce`<br>`media.mintUploadSlot`<br>`speakers.findOwnSpeaker`<br>`speakers.getOwnSpeaker` |
 | `server/domain/health.ts` | domain | `checkDbHealth` | — | — |
 | `server/domain/media.ts` | domain | `bindUploadOnce`<br>`confirmMediaUpload`<br>`getOwnMedia`<br>`mintUploadSlot`<br>`processUploadedMedia` | `entries`, `media` | `entitlements.loadEntitlements` |
 | `server/domain/profile.ts` | domain | `confirmAvatarUpload`<br>`updateDisplayName` | `users` | — |
-| `server/domain/speakers.ts` | domain | `createSpeaker`<br>`getOwnSpeaker`<br>`listSpeakers` | `entries`, `speakers` | — |
+| `server/domain/speakers.ts` | domain | `createSpeaker`<br>`findOwnSpeaker`<br>`getOwnSpeaker`<br>`listSpeakers`<br>`removeSpeaker`<br>`updateSpeaker` | `entries`, `speakers` | — |
 | `server/utils/auth.ts` | infra | — | — | `auth.resolveSession` |
 | `server/utils/http-errors.ts` | infra | — | — | — |
 
@@ -159,13 +167,14 @@ Rounded transport nodes have no client caller.
 flowchart LR
   subgraph client
     c_components_compose_Sheet_vue["components/compose/Sheet.vue"]
-    c_components_compose_SpeakerChips_vue["components/compose/SpeakerChips.vue"]
     c_composables_useEntitlements_ts["composables/useEntitlements.ts"]
     c_composables_useEntryPlayback_ts["composables/useEntryPlayback.ts"]
     c_composables_useKeptMoments_ts["composables/useKeptMoments.ts"]
     c_composables_useKeptPhoto_ts["composables/useKeptPhoto.ts"]
     c_composables_useMagicLink_ts["composables/useMagicLink.ts"]
     c_composables_useMediaUpload_ts["composables/useMediaUpload.ts"]
+    c_composables_usePeople_ts["composables/usePeople.ts"]
+    c_composables_usePeopleList_ts["composables/usePeopleList.ts"]
     c_composables_useProfile_ts["composables/useProfile.ts"]
     c_composables_useSession_ts["composables/useSession.ts"]
     c_composables_useSigninPoll_ts["composables/useSigninPoll.ts"]
@@ -205,6 +214,8 @@ flowchart LR
     r_POST__api_media_upload["POST /api/media/upload"]
     r_GET__api_speakers["GET /api/speakers"]
     r_POST__api_speakers["POST /api/speakers"]
+    r_DELETE__api_speakers__id["DELETE /api/speakers/:id"]
+    r_PATCH__api_speakers__id["PATCH /api/speakers/:id"]
   end
   subgraph domain
     o_auth_armClaimConfirmation["auth.armClaimConfirmation"]
@@ -235,8 +246,11 @@ flowchart LR
     o_profile_confirmAvatarUpload["profile.confirmAvatarUpload"]
     o_profile_updateDisplayName["profile.updateDisplayName"]
     o_speakers_createSpeaker["speakers.createSpeaker"]
+    o_speakers_findOwnSpeaker["speakers.findOwnSpeaker"]
     o_speakers_getOwnSpeaker["speakers.getOwnSpeaker"]
     o_speakers_listSpeakers["speakers.listSpeakers"]
+    o_speakers_removeSpeaker["speakers.removeSpeaker"]
+    o_speakers_updateSpeaker["speakers.updateSpeaker"]
   end
   subgraph infra
     i_auth["server/utils/auth.ts"]
@@ -308,10 +322,15 @@ flowchart LR
   r_GET__api_media_status --> o_media_getOwnMedia
   c_pages_dev_media_spike_vue --> r_POST__api_media_upload
   r_POST__api_media_upload --> o_media_mintUploadSlot
-  c_components_compose_Sheet_vue --> r_GET__api_speakers
+  c_composables_usePeopleList_ts --> r_GET__api_speakers
+  c_composables_useWords_ts --> r_GET__api_speakers
   r_GET__api_speakers --> o_speakers_listSpeakers
-  c_components_compose_SpeakerChips_vue --> r_POST__api_speakers
+  c_composables_usePeople_ts --> r_POST__api_speakers
   r_POST__api_speakers --> o_speakers_createSpeaker
+  c_composables_usePeople_ts --> r_DELETE__api_speakers__id
+  r_DELETE__api_speakers__id --> o_speakers_removeSpeaker
+  c_composables_usePeople_ts --> r_PATCH__api_speakers__id
+  r_PATCH__api_speakers__id --> o_speakers_updateSpeaker
   o_auth_armClaimConfirmation --> e_magicLinkTokens
   o_auth_claimAndMintSession --> e_magicLinkTokens
   o_auth_consumeConfirmAttempt --> e_magicLinkTokens
@@ -389,9 +408,15 @@ flowchart LR
   o_profile_confirmAvatarUpload --> e_users
   o_profile_updateDisplayName --> e_users
   o_speakers_createSpeaker --> e_entries
+  o_speakers_findOwnSpeaker --> e_entries
   o_speakers_getOwnSpeaker --> e_entries
   o_speakers_listSpeakers --> e_entries
+  o_speakers_removeSpeaker --> e_entries
+  o_speakers_updateSpeaker --> e_entries
   o_speakers_createSpeaker --> e_speakers
+  o_speakers_findOwnSpeaker --> e_speakers
   o_speakers_getOwnSpeaker --> e_speakers
   o_speakers_listSpeakers --> e_speakers
+  o_speakers_removeSpeaker --> e_speakers
+  o_speakers_updateSpeaker --> e_speakers
 ```

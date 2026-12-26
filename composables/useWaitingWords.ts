@@ -1,4 +1,5 @@
 import type {
+  EntrySpeakerView,
   EntryView,
   FeedEntryView,
   MediaView,
@@ -23,8 +24,11 @@ const isCreationAnswer = (answer: unknown): answer is CreationAnswer => {
   return typeof entry?.id === 'string' && typeof entry.createdAt === 'string';
 };
 
+const toWrittenSpeaker = (speaker: EntrySpeakerView | null) =>
+  speaker?.tone ? { name: speaker.name, tone: speaker.tone } : undefined;
+
 const requestCreation = async (
-  { id, word, gloss, story, sid, saidAt }: WordDraft,
+  { id, word, gloss, story, sid, speaker, saidAt }: WordDraft,
   owner: string | null,
 ): Promise<CreationAnswer> => {
   const headers = await createOwnerHeaders(owner);
@@ -42,6 +46,7 @@ const requestCreation = async (
             gloss: gloss ?? undefined,
             story: story ?? undefined,
             sid: sid ?? undefined,
+            speaker: sid ? toWrittenSpeaker(speaker) : undefined,
             saidAt,
           },
         }),

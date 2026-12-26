@@ -5,6 +5,11 @@ import type {
   FeedResponse,
 } from '~/server/utils/entry-view';
 import type { MeResponse } from '~/server/utils/auth';
+import type {
+  PeopleResponse,
+  PersonView,
+  SpeakerView,
+} from '~/server/utils/speaker-view';
 import type { KeptAccount, KeptPage, WordKey } from '~/utils/word-store';
 
 const PAGE_LIMIT = 50;
@@ -20,6 +25,7 @@ type ReadOutcome = 'kept' | 'erased' | 'failed';
 // Rises when the kept words change.
 export const wordsVersion = ref(0);
 export const wordsReading = ref<'idle' | 'running' | 'failed'>('idle');
+export const peopleVersion = ref(0);
 
 const keptWords = createWordStore({
   isEraseOwed,
@@ -56,7 +62,12 @@ export const readNewestMoments = (limit: number) =>
 export const readKeptAccount = async (): Promise<KeptAccount | null> =>
   canShowKeptData() ? keptWords.readAccount() : null;
 
-export const readKeptSpeakers = async (): Promise<KnownSpeaker[]> => {
+export const readKeptPeople = async (): Promise<PersonView[] | null> =>
+  canShowKeptData() ? keptWords.readPeople() : null;
+
+export const removeOutdatedPeople = () => keptWords.removeOutdatedPeople();
+
+const readSpeakersOfWords = async (): Promise<KnownSpeaker[]> => {
   const kept = await readKeptFeed(Number.POSITIVE_INFINITY, null);
   const byId = new Map<string, KnownSpeaker>();
   for (const { sid, speaker } of kept?.words ?? []) {
@@ -65,6 +76,9 @@ export const readKeptSpeakers = async (): Promise<KnownSpeaker[]> => {
   }
   return [...byId.values()];
 };
+
+export const readKeptSpeakers = async (): Promise<KnownSpeaker[]> =>
+  (await readKeptPeople()) ?? (await readSpeakersOfWords());
 
 export const fetchWord = async (
   id: string,
@@ -211,6 +225,8 @@ const startRead = (kind: ReadKind, canGrow = true): Promise<void> => {
   }
   running = runReads(kind, canGrow).finally(() => {
     running = null;
+    const hasReadAll = runningKind === 'all' && wordsReading.value === 'idle';
+    if (hasReadAll) void readPeopleAfterWords();
   });
   return running;
 };
@@ -219,6 +235,55 @@ export const readFirstWords = () => startRead('first');
 // The poll comes every few seconds: a failing later page must not come with it.
 export const pollFirstWords = () => startRead('first', false);
 export const readAllWords = () => startRead('all');
+
+const readAllWordsOnceMore = () => {
+  if (running) isFullReadWanted = true;
+  else void readAllWords();
+};
+
+const fetchPeople = async (): Promise<PersonView[] | null> => {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    await waitForSending();
+    if (!canShowKeptData()) return null;
+    const asked = await keptWords.readCopy();
+    const { speakers } = await withTimeLimit(PAGE_TIMEOUT_MS, (signal) =>
+      $fetch<PeopleResponse>('/api/speakers', {
+        credentials: 'include',
+        query: createFreshQuery(),
+        signal,
+        retry: false,
+      }),
+    );
+    const outcome = await keptWords.writePeople(speakers, asked);
+    if (outcome === 'erased') return null;
+    if (outcome === 'kept') {
+      peopleVersion.value += 1;
+      return speakers;
+    }
+  }
+  return null;
+};
+
+const readPeopleAfterWords = async () => {
+  try {
+    await fetchPeople();
+  } catch (error) {
+    console.error('[people] read failed', error);
+  }
+};
+
+export const readPeople = async (): Promise<PersonView[] | null> => {
+  try {
+    const people = await fetchPeople();
+    if (people === null) await leaveAfterRefusal();
+    else if (!(await keptWords.agreesWithWords(people))) readAllWordsOnceMore();
+    return people;
+  } catch (error) {
+    console.error('[people] read failed', error);
+    await leaveAfterRefusal();
+    return null;
+  }
+};
 
 // For a feed that cannot trust its kept words to have no hole.
 export const readWordsAfter = async (last: WordKey) => {
@@ -309,16 +374,40 @@ export const waitForNewMoment = async (
 
 export const readKeptEpoch = async () => (await keptWords.readCopy()).epoch;
 
-// The epoch is read before the request: an answer that comes after the end of
-// the session must not be kept.
 export const keepWordChange = async <T>(
   send: () => Promise<T>,
   keep: (store: typeof keptWords, answer: T, epoch: string) => Promise<unknown>,
 ): Promise<T> => {
-  const epoch = await readKeptEpoch();
+  const { epoch, peopleRevision } = await keptWords.readCopy();
   const answer = await send();
   await keep(keptWords, answer, epoch);
+  const present = await keptWords.readCopy();
+  const havePeopleChanged =
+    present.epoch === epoch && present.peopleRevision !== peopleRevision;
+  if (havePeopleChanged) readAllWordsOnceMore();
   return answer;
+};
+
+const keepPeopleChange = async (
+  keep: (epoch: string) => Promise<unknown>,
+  epoch: string,
+) => {
+  await keep(epoch);
+  peopleVersion.value += 1;
+};
+
+export const keepNewPerson = (person: SpeakerView, epoch: string) =>
+  keepPeopleChange((kept) => keptWords.addPerson(person, kept), epoch);
+
+export const keepChangedPerson = (person: SpeakerView, epoch: string) =>
+  keepPeopleChange((kept) => keptWords.changePerson(person, kept), epoch);
+
+export const keepRemovedPerson = async (personId: string, epoch: string) => {
+  await keepPeopleChange(
+    (kept) => keptWords.removePerson(personId, kept),
+    epoch,
+  );
+  readAllWordsOnceMore();
 };
 
 export const forgetWord = async (id: string) =>

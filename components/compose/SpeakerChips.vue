@@ -6,6 +6,8 @@ import type { SpeakerView } from '~/server/utils/speaker-view';
 const props = defineProps<{
   speakers: KnownSpeaker[];
   selected: string | undefined;
+  keptName?: string;
+  isKeptChosen?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -15,14 +17,19 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
+const { name, rel, birthday, canSend, fill, readId, readFields } =
+  usePersonDraft();
 const creating = ref(false);
-const submitting = ref(false);
-const createError = ref(false);
-const name = ref('');
-const rel = ref('');
-const birthday = ref('');
+const work = ref<'add' | 'check' | null>(null);
+const hasFailed = ref(false);
+let opening = 0;
 
-const canAdd = computed(() => name.value.trim().length > 0);
+const addLabel = computed(() => {
+  if (work.value === 'check') return t('app.people.checking');
+  return work.value === 'add'
+    ? t('app.compose.speaker.adding')
+    : t('app.compose.speaker.add');
+});
 
 const toggle = (id: string) => {
   emit('update:selected', props.selected === id ? undefined : id);
@@ -30,43 +37,41 @@ const toggle = (id: string) => {
 
 const fields = useTemplateRef<{ focusName: () => void }>('fields');
 
+const startOpening = () => {
+  opening += 1;
+  work.value = null;
+  hasFailed.value = false;
+};
+
 const startCreating = () => {
-  name.value = '';
-  rel.value = '';
-  birthday.value = '';
-  createError.value = false;
+  startOpening();
+  fill(null);
   creating.value = true;
   void nextTick(() => fields.value?.focusName());
 };
 
 const cancelCreating = () => {
+  startOpening();
   creating.value = false;
-  createError.value = false;
 };
 
 const add = async () => {
-  if (!canAdd.value || submitting.value) return;
-  submitting.value = true;
-  createError.value = false;
-  try {
-    const res = await $fetch<{ speaker: SpeakerView }>('/api/speakers', {
-      method: 'POST',
-      credentials: 'include',
-      body: {
-        name: name.value.trim(),
-        rel: rel.value.trim() || undefined,
-        birthday: birthday.value || undefined,
-      },
-    });
-    emit('created', res.speaker);
-    emit('update:selected', res.speaker.id);
-    creating.value = false;
-  } catch (error) {
-    console.error('[SpeakerChips] create failed', error);
-    createError.value = true;
-  } finally {
-    submitting.value = false;
+  if (!canSend.value || work.value !== null) return;
+  const ownOpening = opening;
+  work.value = 'add';
+  hasFailed.value = false;
+  const { person, listRead } = await addPerson(readId(), readFields());
+  if (person) emit('created', person);
+  if (opening !== ownOpening) return;
+  if (person) {
+    emit('update:selected', person.id);
+    cancelCreating();
+    return;
   }
+  hasFailed.value = true;
+  work.value = 'check';
+  await listRead;
+  if (opening === ownOpening) work.value = null;
 };
 
 defineExpose({ resetPanel: cancelCreating });
@@ -87,6 +92,16 @@ defineExpose({ resetPanel: cancelCreating });
         {{ speaker.name }}
       </button>
       <button
+        v-if="keptName"
+        type="button"
+        class="chips__chip"
+        :class="{ 'chips__chip--active': isKeptChosen }"
+        @click="emit('update:selected', undefined)"
+      >
+        <Check v-if="isKeptChosen" :size="14" aria-hidden="true" />
+        {{ keptName }}
+      </button>
+      <button
         v-if="!creating"
         type="button"
         class="chips__chip chips__chip--new"
@@ -105,17 +120,13 @@ defineExpose({ resetPanel: cancelCreating });
         v-model:birthday="birthday"
       />
 
-      <p v-if="createError" class="chips__error" role="alert">
+      <p v-if="hasFailed" class="chips__error" role="alert">
         {{ t('app.compose.speaker.createError') }}
       </p>
 
       <div class="chips__acts">
-        <VButton size="sm" :disabled="!canAdd || submitting" @click="add">
-          {{
-            submitting
-              ? t('app.compose.speaker.adding')
-              : t('app.compose.speaker.add')
-          }}
+        <VButton size="sm" :disabled="!canSend || work !== null" @click="add">
+          {{ addLabel }}
         </VButton>
         <button type="button" class="chips__cancel" @click="cancelCreating">
           {{ t('app.compose.cancel') }}

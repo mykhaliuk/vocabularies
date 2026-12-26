@@ -25,6 +25,7 @@ interface Request {
   url: string;
   method: string;
   owner: string | undefined;
+  speaker: unknown;
 }
 
 let owner: string | null;
@@ -43,6 +44,7 @@ const record = (url: string, options: Record<string, unknown>) => {
     url,
     method: String(options.method),
     owner: headers[OWNER_HEADER],
+    speaker: (options.body as { speaker?: unknown } | undefined)?.speaker,
   });
 };
 
@@ -163,6 +165,22 @@ describe('who a word belongs to', () => {
     expect(requests[0]?.owner).toBe(await hashOwner(ANN));
   });
 
+  test.each([
+    ['a person of the list', 'mira', { name: 'Mira', tone: 'rose' }],
+    ['nobody', null, undefined],
+  ] as const)('a word of %s brings the name along', async (_who, sid, sent) => {
+    const speaker = sid
+      ? { name: 'Mira', tone: 'rose', rel: 'my daughter', birthday: null }
+      : null;
+    await keepNewWord(
+      { ...createDraft(), sid, speaker } as WordDraft,
+      await identifyAuthor(),
+    );
+    await sendWaitingWords();
+
+    expect(requests[0]?.speaker).toEqual(sent);
+  });
+
   test('a form that Ann opened keeps nothing for Bob', async () => {
     const author = await identifyAuthor();
     owner = BOB;
@@ -200,7 +218,12 @@ describe('who a word belongs to', () => {
 
     expect(await hasUnsentWords()).toBe(false);
     expect(requests).toEqual([
-      { url: '/api/entries', method: 'POST', owner: undefined },
+      {
+        url: '/api/entries',
+        method: 'POST',
+        owner: undefined,
+        speaker: undefined,
+      },
     ]);
   });
 

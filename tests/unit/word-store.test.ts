@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import 'fake-indexeddb/auto';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { openDB } from 'idb';
 import { createWordStore, cursorOf } from '~/utils/word-store';
 import type { FeedEntryView, MediaView } from '~/server/utils/entry-view';
+import type { PersonView } from '~/server/utils/speaker-view';
 
 const noStorage = {
   open: () => {
@@ -545,4 +547,205 @@ describe('what the recordings need to know', () => {
       expect(store.countFull()).toBe(1);
     }
   });
+});
+
+const MIRA: PersonView = {
+  id: 'mira',
+  name: 'Mira',
+  rel: 'my daughter',
+  birthday: '2024-09-10',
+  tone: 'rose',
+  wordCount: 2,
+};
+const DAD: PersonView = {
+  id: 'dad',
+  name: 'Dad',
+  rel: null,
+  birthday: null,
+  tone: 'blue',
+  wordCount: 1,
+};
+
+const say = (minute: number, { id, name, rel, birthday, tone }: PersonView) =>
+  createWord(minute, { sid: id, speaker: { name, rel, birthday, tone } });
+
+const readSpeakers = async (store: Store) =>
+  (await store.readFeed(100, null)).words.map(({ sid, speaker }) => [
+    sid,
+    speaker,
+  ]);
+
+const speakerOf = ({ name, rel, birthday, tone }: PersonView) => ({
+  name,
+  rel,
+  birthday,
+  tone,
+});
+
+describe.each([
+  ['the database', () => new IDBFactory()],
+  ['the memory of the page', () => noStorage],
+])('people in %s', (_place, createFactory) => {
+  let store: Store;
+  let epoch: string;
+
+  beforeEach(async () => {
+    globalThis.indexedDB = createFactory();
+    store = createTestStore();
+    ({ epoch } = await store.readCopy());
+    await fill(store, [say(3, MIRA), say(2, DAD), say(1, MIRA)]);
+    await store.writePeople([MIRA, DAD], await store.readCopy());
+  });
+
+  test('a new name reaches each word of that person and the list', async () => {
+    const renamed = { ...MIRA, name: 'Mirabelle', birthday: null };
+
+    await store.changePerson(renamed, epoch);
+
+    expect(await store.readPeople()).toEqual([renamed, DAD]);
+    expect(await readSpeakers(store)).toEqual([
+      ['mira', speakerOf(renamed)],
+      ['dad', speakerOf(DAD)],
+      ['mira', speakerOf(renamed)],
+    ]);
+  });
+
+  test('a removed person leaves name and colour only', async () => {
+    await store.removePerson('mira', epoch);
+
+    const left = { ...speakerOf(MIRA), rel: null, birthday: null };
+    expect(await store.readPeople()).toEqual([DAD]);
+    expect(await readSpeakers(store)).toEqual([
+      [null, left],
+      ['dad', speakerOf(DAD)],
+      [null, left],
+    ]);
+  });
+
+  test('the person of a new word comes first in the list', async () => {
+    await store.addWord(say(4, DAD), epoch);
+    expect(await store.readPeople()).toEqual([DAD, MIRA]);
+  });
+
+  test('a person who is added is in the list once, without words', async () => {
+    const { wordCount: _wordCount, ...nico } = { ...DAD, id: 'nico' };
+
+    await store.addPerson(nico, epoch);
+    await store.addPerson(nico, epoch);
+
+    expect(await store.readPeople()).toEqual([
+      MIRA,
+      DAD,
+      { ...nico, wordCount: 0 },
+    ]);
+  });
+
+  test.each([
+    ['added', () => store.addPerson({ ...DAD, id: 'nico' }, epoch)],
+    ['changed', () => store.changePerson(MIRA, epoch)],
+    ['removed', () => store.removePerson('mira', epoch)],
+  ])('answers from before a person was %s are stale', async (_name, change) => {
+    const asked = await store.readCopy();
+
+    await change();
+
+    expect(await store.writePeople([], asked)).toBe('stale');
+    expect(await store.writeReadWord(say(3, DAD), asked)).toBe('stale');
+    const page = pageOf([say(3, DAD)], false);
+    const options = { cursor: null, asked, isWholeRead: true };
+    expect(await store.writePage(page, options)).toBe('stale');
+    expect((await store.readCopy()).peopleRevision).toBe(1);
+  });
+
+  test('the write of the list disturbs neither the words nor the feed', async () => {
+    const before = store.countChanges();
+    const asked = await store.readCopy();
+
+    expect(await store.writePeople([DAD], asked)).toBe('kept');
+
+    expect(await store.readCopy()).toEqual(asked);
+    expect(store.countChanges()).toBe(before);
+  });
+
+  test('an erase takes the list, and a late answer does not bring it back', async () => {
+    const asked = await store.readCopy();
+
+    await store.eraseAll(() => {});
+
+    expect(await store.readPeople()).toBeNull();
+    expect(await store.writePeople([MIRA], asked)).toBe('erased');
+    expect(await store.readPeople()).toBeNull();
+  });
+
+  test('one old word is enough to disagree with the list', async () => {
+    const renamed = { ...MIRA, name: 'Mirabelle' };
+    expect(await store.agreesWithWords([MIRA, DAD])).toBe(true);
+    expect(await store.agreesWithWords([renamed, DAD])).toBe(false);
+    expect(await store.agreesWithWords([MIRA])).toBe(false);
+
+    await fill(store, [say(3, renamed), say(2, DAD), say(1, MIRA)]);
+
+    expect(await store.agreesWithWords([renamed, DAD])).toBe(false);
+  });
+});
+
+const readMeta = async (key: string) => {
+  const database = await openDB('vocabu');
+  const value = await database.get('meta', key);
+  database.close();
+  return value;
+};
+
+const eraseAsTheEarlierVersion = async () => {
+  const database = await openDB('vocabu');
+  const transaction = database.transaction(['entries', 'meta'], 'readwrite');
+  const meta = transaction.objectStore('meta');
+  await transaction.objectStore('entries').clear();
+  await meta.delete('account');
+  await meta.put({ epoch: 'next', revision: 0, isComplete: false }, 'copy');
+  await transaction.done;
+  database.close();
+};
+
+describe('the list after a sign-out in a tab of the earlier version', () => {
+  beforeEach(async () => {
+    globalThis.indexedDB = new IDBFactory();
+    const store = createTestStore();
+    await store.writePeople([MIRA], await store.readCopy());
+    await eraseAsTheEarlierVersion();
+  });
+
+  test('nobody sees it, and the next start deletes it', async () => {
+    const store = createTestStore();
+    expect(await store.readPeople()).toBeNull();
+    expect(await readMeta('people')).toBeDefined();
+
+    await store.removeOutdatedPeople();
+
+    expect(await readMeta('people')).toBeUndefined();
+  });
+
+  test('a new list of a second tab stays', async () => {
+    const secondTab = createTestStore();
+    await secondTab.writePeople([DAD], await secondTab.readCopy());
+
+    await createTestStore().removeOutdatedPeople();
+
+    expect(await secondTab.readPeople()).toEqual([DAD]);
+  });
+});
+
+test('the list survives a storage that breaks', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  const store = createTestStore();
+  const { epoch } = await store.readCopy();
+  await store.writePeople([MIRA, DAD], await store.readCopy());
+  const put = spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+    throw new DOMException('broken', 'UnknownError');
+  });
+
+  await store.removePerson('dad', epoch);
+  put.mockRestore();
+
+  expect(await store.readPeople()).toEqual([MIRA]);
 });

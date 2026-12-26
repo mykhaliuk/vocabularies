@@ -1,7 +1,7 @@
 # ADR-0028: a removed person leaves their name on the words
 
-- Status: Proposed
-- Date: 2026-12-25
+- Status: Accepted
+- Date: 2026-12-26
 - Refs: VKB-98, `openspec/changes/add-people-screen/`, speaker-spec
 
 ## Context

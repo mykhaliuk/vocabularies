@@ -186,7 +186,8 @@
         "hintFilled": "iels ont {age} aujourd'hui. chaque mot retient l'âge qu'iels avaient à ce moment-là.",
         "add": "Ajouter",
         "adding": "Ajout…",
-        "createError": "impossible de l'ajouter. réessayez.",
+        "createError": "impossible de confirmer. si la personne apparaît ci-dessus, elle a été ajoutée.",
+        "gone": "cette personne n'est plus dans la liste. le mot garde son auteur ; choisissez quelqu'un d'autre ou enregistrez à nouveau.",
         "rel": {
           "daughter": "ma fille",
           "son": "mon fils",
@@ -295,6 +296,27 @@
         "stay": "Rester",
         "confirm": "Se déconnecter et supprimer"
       }
+    },
+    "people": {
+      "pageTitle": "Mes proches · Vocabu",
+      "title": "Mes proches",
+      "lede": "Toutes les personnes dont les mots sont gardés ici. Avec un anniversaire, chaque mot retient leur âge du moment.",
+      "count": "{count} mot | {count} mot | {count} mots",
+      "noRelation": "lien pas encore indiqué",
+      "loading": "Chargement des proches…",
+      "loadError": "Impossible de charger les proches pour l'instant.",
+      "empty": "Personne pour l'instant",
+      "addSomeone": "Ajouter quelqu'un",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…",
+      "remove": "Retirer de mes proches",
+      "removeConfirm": "Oui, retirer",
+      "removing": "Retrait…",
+      "removeConsequence": "Les mots restent avec le nom, sans le lien ni l'âge. C'est irréversible.",
+      "unconfirmed": "Impossible de confirmer le changement. Vérifiez la connexion et réessayez.",
+      "addUnconfirmed": "Impossible de confirmer. Si la personne apparaît dans la liste, elle a été ajoutée.",
+      "gone": "Cette personne n'est plus dans la liste.",
+      "checking": "Vérification…"
     }
   },
   "offline": {

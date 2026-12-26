@@ -12,7 +12,7 @@ const FEED_STATE_KEYS = [
 // survive into the next account's session.
 export const clearPrivateMemory = () => {
   clearNuxtState(FEED_STATE_KEYS, { reset: true });
-  clearNuxtData('feed');
+  clearNuxtData(['feed', 'people']);
   forgetWordsInMemory();
   forgetWaitingWords();
   // Not clearNuxtState: the compose sheet is still mounted and reads these.

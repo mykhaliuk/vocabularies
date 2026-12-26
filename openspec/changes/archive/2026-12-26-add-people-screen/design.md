@@ -107,12 +107,14 @@ reads that are on their way stale:
 - `removePerson`: sets `sid` to null, keeps name and tone, clears relation and birthday, and takes the
   person off the list.
 
+The person of a new word moves to the front of the kept list, because the order is by last use.
+
 When the storage breaks during such a change, the screen shows the answer of the server.
 
 **Where the list lives.** In the `meta` store under its own key, with the epoch of the copy. It is read only
 when the epochs are equal. A tab with an earlier version does not know the key and does not delete it
 at a sign-out, but it writes a new epoch, so the list is dead at that moment. Each start of the new version
-deletes a list with another epoch, also without a session, and reads and deletes in one transaction,
+deletes a list with another epoch, also without a session (but not on a device that never had one), and reads and deletes in one transaction,
 because a second tab can have written a new one. There is no new version of the database: an upgrade would wait for the
 old tabs. The memory that replaces a broken storage holds the list too.
 
@@ -149,8 +151,10 @@ incomplete.
 ### 6. The form offers what the server says
 
 `addSpeakers` only adds. It becomes a merge: people that are already shown keep their place and get the
-new values, new ones go to the end, and the ones that the answer does not have go away. Only the chosen person
-stays in any case, because the word being written must not lose its speaker. A person who was added while the
+new values, new ones go to the end, and the ones that the answer does not have go away. A person whom
+the form chose stays in any case, because the word being written must not lose its speaker. The speaker that a
+saved word already had is different: when the list does not have them, the chip with the kept name takes their
+place (decision 4). A person who was added while the
 answer travelled is safe by the revision. The kept list replaces the speakers of the kept words as the first
 source. Until a device has a list, right after the update, those speakers stay the source.
 
@@ -174,9 +178,16 @@ source. Until a device has a list, right after the update, those speakers stay t
 - A change has a limit of 15 seconds, like the form of a word. After no answer or a 5xx nobody knows whether
   the server took the change. The sheet then says that it **could not confirm** it, keeps the text, and the
   list is read again. The button waits for that list, so after a lost answer to an addition the new person
-  is visible before a second tap. The panel in the form of a word gets the same limit and the same rule. A
-  server that finishes later than this can still make two people; the person can remove one. An id from the
-  client is not worth it for this.
+  is visible before a second tap. The panel in the form of a word gets the same limit and the same rule.
+- **The device chooses the id of a new person**, as for a word. The first draft of this plan did without it. The
+  e2e of a lost answer then showed that the browser itself repeats a `POST` when a connection that it used
+  before breaks: one tap made seven people. With the id the server makes one person and answers a repeat with
+  the same one. A change of the typed text gives a new id, so a repeat never hides a correction. A new
+  opening of the sheet has a new id too: somebody who cancels after a lost answer and types the same name again
+  before the list is there makes two people. Accepted, one of them can be removed.
+- **Only the changed fields go out.** The sheet can open from a kept list that is older than the server. All
+  three fields would then delete a birthday that was added on another device. A field that an unconfirmed try of
+  this opening sent goes out again, also when the text is back at the first value.
 - A 404 on a removal is a success, and `removePerson` runs for it too. A 404 on a change shows a message and
   reads the list again. A 401 leads to sign-in.
 
@@ -199,6 +210,8 @@ has no plural rules in the project, so the count reads "слів: 12", as the qu
 - [Any other write to the copy before the first page of words is read can put old names over the ones that
   the server rendered, as today for other fields] → the first page corrects it. The list does not add to
   this.
+- [`entries.sid` has no index, so the foreign key reads the words of all accounts at a removal, while the row of
+  the person is locked] → harmless at the present size; add the index with the next migration.
 - [Rollback] → an older server ignores `speaker` in the body and refuses a word of a removed person again.
   With an older **form**, it also erases the name of a removed person at the next edit. So a defect after
   the release is repaired forward, as for S4.

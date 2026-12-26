@@ -186,7 +186,8 @@
         "hintFilled": "they're {age} today. every word remembers the age they were when you kept it.",
         "add": "Add",
         "adding": "Adding…",
-        "createError": "couldn't add them. try again.",
+        "createError": "couldn't confirm this. if they show up above, they were added.",
+        "gone": "this person is no longer in the list. the word keeps its speaker; choose someone else or save again.",
         "rel": {
           "daughter": "my daughter",
           "son": "my son",
@@ -295,6 +296,27 @@
         "stay": "Stay",
         "confirm": "Sign out and delete"
       }
+    },
+    "people": {
+      "pageTitle": "My people · Vocabu",
+      "title": "My people",
+      "lede": "Everyone whose words are kept here. With a birthday, each word remembers how old they were.",
+      "count": "{count} words | {count} word | {count} words",
+      "noRelation": "no relation yet",
+      "loading": "Loading the people…",
+      "loadError": "The people couldn't load just now.",
+      "empty": "Nobody here yet",
+      "addSomeone": "Add someone",
+      "save": "Save",
+      "saving": "Saving…",
+      "remove": "Remove from my people",
+      "removeConfirm": "Yes, remove",
+      "removing": "Removing…",
+      "removeConsequence": "The words stay with the name, without the relation and the age. This cannot be undone.",
+      "unconfirmed": "Couldn't confirm the change. Check the connection and try again.",
+      "addUnconfirmed": "Couldn't confirm this. If the person shows up in the list, they were added.",
+      "gone": "This person is no longer in the list.",
+      "checking": "Checking…"
     }
   },
   "offline": {

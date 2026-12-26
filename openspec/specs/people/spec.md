@@ -2,10 +2,10 @@
 
 ## Purpose
 
-The people whose words are kept can be seen and corrected in one place. The words follow the
-person, and they outlive them in the list.
+The people whose words are kept can be seen and corrected in one place. The words follow a
+correction of the person, and they stay when the person leaves the list.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: One screen lists the people
 
@@ -66,6 +66,11 @@ change, and its age SHALL still be the age on the day of the word.
 - **WHEN** the person renames Mira to Mirabelle
 - **THEN** the list, the feed, the word screen and the form say Mirabelle
 
+#### Scenario: Another field changed on another device
+
+- **WHEN** a birthday was added on another device after the list was read here, and the person changes the name here
+- **THEN** the new name and the birthday are both there
+
 #### Scenario: A birthday is added later
 
 - **WHEN** a birthday is added to a person with words of three different days
@@ -79,7 +84,12 @@ change, and its age SHALL still be the age on the day of the word.
 ### Requirement: The person adds somebody
 
 The screen SHALL offer the same fields as the form of a word: a name, and optionally a relation
-and a birthday.
+and a birthday. One act of adding SHALL make one person, whatever number of times it is sent.
+
+#### Scenario: The connection breaks
+
+- **WHEN** the person adds Nico once, and the request reaches the server several times
+- **THEN** there is one Nico
 
 #### Scenario: Added here, used there
 
