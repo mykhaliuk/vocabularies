@@ -77,6 +77,11 @@ describe('parseMvhdDurationSec', () => {
     expect(parseMvhdDurationSec(view(moov))).toBeUndefined();
   });
 
+  test('a duration of 0, as in a recording made in parts, proves nothing', () => {
+    const moov = mvhdV0(1000, 0);
+    expect(parseMvhdDurationSec(view(moov))).toBeUndefined();
+  });
+
   test('the 64-bit unknown sentinel proves nothing either', () => {
     const body = [
       1,

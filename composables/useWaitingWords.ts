@@ -263,6 +263,7 @@ const confirmAuthor = async (author: Author): Promise<string | null> => {
 export interface NewRecording {
   mediaId: string;
   file: File;
+  durationSec?: number;
 }
 
 type KeepRefusal = 'no-room' | 'blocked';
@@ -280,12 +281,13 @@ export class NotKeptError extends Error {
 const describeRecording = async ({
   mediaId,
   file,
+  durationSec,
 }: NewRecording): Promise<Recording> => ({
   mediaId,
   kind: file.type.startsWith('video/') ? 'video' : 'audio',
   type: file.type,
   sizeBytes: file.size,
-  durationSec: (await readMp4DurationSec(file)) ?? null,
+  durationSec: durationSec ?? (await readMp4DurationSec(file)) ?? null,
   key: null,
   lastAttachAt: null,
   reason: null,

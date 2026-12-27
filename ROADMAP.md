@@ -53,7 +53,8 @@ settled 2026-07-17 (details in the M12 ADR once the spike lands):
 
 - **Upload-first, no in-browser recording** in v1 — moments are captured
   spontaneously with the dictaphone/camera and uploaded as files (any format,
-  audio or video).
+  audio or video). ADR-0029 later added the recording of a voice in the word
+  form.
 - **Entity is `media`** (kind `audio | video`); limits per kind: video
   ≤20s (weight + transcode cost), audio ≤3min (cheap in every dimension);
   original ≤~250MB. Client pre-checks duration via `loadedmetadata`
@@ -114,8 +115,8 @@ tables live in the Linear project document «Roadmap M17–M22».
 
 ## Out of scope for v0
 
-In-browser recording, follows, friends-only visibility. The words on the device
-left this list with ADR-0023 and ADR-0024.
+Follows, friends-only visibility. The words on the device left this list with
+ADR-0023 and ADR-0024, and in-browser recording of a voice with ADR-0029.
 
 ## Closed before M10 (hardening pass)
 

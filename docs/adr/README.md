@@ -104,3 +104,6 @@ Format: `NNNN-short-slug.md`, template in [0000-template.md](0000-template.md).
 - [ADR-0028](0028-a-removed-person-leaves-their-name.md) — the row of a person is the
   source of the name until a removal writes it into the words; after that only another
   speaker replaces it
+- [ADR-0029](0029-voice-recorded-in-the-form.md) — the word form records a voice
+  and gives a normal file; a locked screen or a call ends the recording and keeps
+  its first part

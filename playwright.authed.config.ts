@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { HERMETIC_LAUNCH_ARGS } from './e2e/hermetic';
+import { FAKE_MICROPHONE_ARGS } from './e2e/authed/microphone-args';
 import { SERVER_LOG_PATH } from './e2e/authed/server-log';
 
 // Authed E2E (VKB-101) — everything behind `middleware: 'auth'`. Needs a
@@ -18,7 +19,7 @@ const PORT = 3100;
 
 const VIDEO_SPEC = /(?:video-playback|kept-video)\.spec\.ts/;
 const OFFLINE_SPEC =
-  /(?:offline-launch|kept-moments|replaced-moment|waiting-recordings)\.spec\.ts/;
+  /(?:offline-launch|kept-moments|replaced-moment|waiting-recordings|waiting-voice)\.spec\.ts/;
 // Media behaviour is engine-dependent (VKB-182); the rest of the suite is not.
 const WEBKIT_SPECS =
   /(media-ready|playback-cache|playback-retry|video-playback|kept-video)\.spec\.ts/;
@@ -116,7 +117,7 @@ export default defineConfig({
     // picks the language the English accessible names here are written for.
     locale: 'en-US',
     // Hermeticity (VKB-123): external hostnames do not resolve at all.
-    launchOptions: { args: HERMETIC_LAUNCH_ARGS },
+    launchOptions: { args: [...HERMETIC_LAUNCH_ARGS, ...FAKE_MICROPHONE_ARGS] },
   },
   projects: [
     {

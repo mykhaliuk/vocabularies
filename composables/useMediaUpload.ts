@@ -25,6 +25,7 @@ export interface ComposeInput {
   speaker: EntrySpeakerView | null;
   story: string;
   file: File | null;
+  durationSec?: number;
 }
 
 export interface ComposeTarget {
@@ -148,7 +149,11 @@ export const useMediaUpload = () => {
         saidAt: toLocalDay(new Date()),
       },
       author,
-      input.file && { mediaId, file: input.file },
+      input.file && {
+        mediaId,
+        file: input.file,
+        durationSec: input.durationSec,
+      },
     );
   };
 

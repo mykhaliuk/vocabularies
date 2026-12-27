@@ -51,6 +51,9 @@ const parseBoxHeader = (
   return { type, size, headerSize };
 };
 
+const toKnownDurationSec = (duration: number, timescale: number) =>
+  duration > 0 && timescale > 0 ? duration / timescale : undefined;
+
 // mvhd payload after version(1)+flags(3):
 //   v0: creation u32 · modification u32 · timescale u32 · duration u32
 //   v1: creation u64 · modification u64 · timescale u32 · duration u64
@@ -73,14 +76,14 @@ export const parseMvhdDurationSec = (moov: DataView): number | undefined => {
         if (raw === 0xffffffffffffffffn) return undefined;
         const duration = Number(raw);
         if (!Number.isSafeInteger(duration)) return undefined;
-        return timescale > 0 ? duration / timescale : undefined;
+        return toKnownDurationSec(duration, timescale);
       }
       if (fields + 16 > moov.byteLength) return undefined;
       const timescale = moov.getUint32(fields + 8);
       const duration = moov.getUint32(fields + 12);
       // 0xffffffff is the container saying "unknown".
       if (duration === 0xffffffff) return undefined;
-      return timescale > 0 ? duration / timescale : undefined;
+      return toKnownDurationSec(duration, timescale);
     }
     offset += box.size;
   }

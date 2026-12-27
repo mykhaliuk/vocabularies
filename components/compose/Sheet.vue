@@ -63,8 +63,16 @@ const confirmedSid = ref<string | undefined>();
 const gloss = ref('');
 const story = ref('');
 const file = ref<File | null>(null);
+const fileDurationSec = ref<number | undefined>();
+
+const takeFile = (taken: File | null, durationSec?: number) => {
+  file.value = taken;
+  fileDurationSec.value = durationSec;
+};
+
 const wordInput = ref<HTMLInputElement | null>(null);
 const speakerChips = ref<{ resetPanel: () => void } | null>(null);
+const mediaPanel = ref<{ reset: () => void } | null>(null);
 
 const isEditing = computed(() => editedEntry.value !== null);
 
@@ -170,7 +178,11 @@ const isBusy = computed(
     phase.value === 'uploading' ||
     phase.value === 'finalizing',
 );
-const canPost = computed(() => word.value.trim().length > 0 && !isBusy.value);
+const isRecorderActive = ref(false);
+const canPost = computed(
+  () =>
+    word.value.trim().length > 0 && !isBusy.value && !isRecorderActive.value,
+);
 
 // Only the row writes close the exit, and they are bounded below. Blocking
 // the upload too would strand an edit behind a stalled connection for no
@@ -215,7 +227,7 @@ const fillForm = () => {
   sid.value = confirmedSid.value;
   gloss.value = entry?.gloss ?? '';
   story.value = entry?.story ?? '';
-  file.value = null;
+  takeFile(null);
   isKeptMediaDropped.value = false;
   isCommitting.value = false;
   saveError.value = undefined;
@@ -236,6 +248,7 @@ watch(isOpen, (open) => {
     // The premium sheet teleports to <body>, so the closed sheet's `inert`
     // never reaches it — left open it would float over a closed compose.
     premiumOpen.value = false;
+    mediaPanel.value?.reset();
     settleQuestion(true);
     return;
   }
@@ -255,7 +268,8 @@ const hasContent = computed(
     gloss.value.trim().length > 0 ||
     story.value.trim().length > 0 ||
     sid.value !== undefined ||
-    !!file.value,
+    !!file.value ||
+    isRecorderActive.value,
 );
 
 // An edit opens full, so "is there anything here?" would ask on every
@@ -272,7 +286,11 @@ const hasFieldChanges = computed(() => {
 });
 
 const hasChanges = computed(
-  () => hasFieldChanges.value || !!file.value || isKeptMediaDropped.value,
+  () =>
+    hasFieldChanges.value ||
+    !!file.value ||
+    isRecorderActive.value ||
+    isKeptMediaDropped.value,
 );
 
 const isDirty = computed(() =>
@@ -334,6 +352,7 @@ const onKeep = async () => {
       speaker: chosenSpeaker.value,
       story: story.value,
       file: file.value,
+      durationSec: fileDurationSec.value,
     },
     { entryId: undefined },
   );
@@ -558,6 +577,7 @@ const onPrimary = async () => {
         </div>
 
         <ComposeMediaAttach
+          ref="mediaPanel"
           :file="file"
           :kept-media="keptMedia"
           :phase="phase"
@@ -565,10 +585,11 @@ const onPrimary = async () => {
           :entitlements="entitlements"
           :error-code="errorCode"
           :error-message="errorMessage"
-          @update:file="file = $event"
+          :is-locked="isBusy"
+          @update:file="takeFile"
           @remove-kept="isKeptMediaDropped = true"
           @retry="onPrimary"
-          @swap="swap"
+          @update:is-recorder-active="isRecorderActive = $event"
           @see-premium="premiumOpen = true"
         />
 

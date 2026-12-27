@@ -128,7 +128,7 @@ const clipInset = computed(
   flex: 1;
   min-width: 0;
   border-radius: 3px;
-  background: var(--blue-100);
+  background: var(--audio-rest, var(--blue-100));
 }
 
 .audio__bar--played {

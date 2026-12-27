@@ -23,13 +23,12 @@ See `proposal.md` for the reason. Read in the code at `4d778ff`:
 | --- | --- | --- |
 | 3 minutes from the Home Screen | iPhone, iOS 27.2, 2026-12-26 | 180.1 s, 4.1 MB, `audio/mp4; codecs=mp4a.40.2`, one chunk per second |
 | 3 minutes with the meter | same phone, 2026-12-27 | 180.0 s in the file, 4.1 MB, loudest level 0.85, the wave moves; the `AudioContext` starts `suspended` and runs after `resume()` |
-| Locked screen during a recording | same, 2026-12-27 | the recording ends |
-| Call during a recording | same, 2026-12-27 | the recording ends when the phone rings, before an answer |
+| Locked screen during a recording | same, 2026-12-27 | the recording ends, and the first part plays |
+| Call during a recording | same, 2026-12-27 | the recording ends when the phone rings, before an answer, and the first part plays |
 | Permission | same | a question at each recording in Safari; accepted |
 | `ffmpeg` of the server, with the commands of `media-process.ts` | recordings of Chromium, 2026-12-27 | MP4 with AAC, MP4 with Opus and WebM are read and transcoded |
 
-**Not measured:** an iPhone recording on the server, and how much sound is left after a lock or a call.
-Task 6.3 covers both.
+**Not measured:** an iPhone recording on the server. Task 6.3 covers it.
 
 ## Goals / Non-Goals
 
@@ -66,8 +65,8 @@ a browser.
   one that cannot record. The file gets the part before `;`, because the phone adds the codec. Its name is
   `recording.` with the extension of the roster.
 - Chunks of one second, so that an early end loses at most about one second.
-- WebKit can send `error` without `stop`. Both finish the recording with the chunks that exist,
-  once. If neither arrives in 3 seconds after the request to end, counted only while the page is visible,
+- WebKit can send `error` without `stop`. An `error` asks for the end, and `stop` finishes the recording
+  with its last chunk. If no `stop` arrives in 3 seconds after the request to end, counted only while the page is visible,
   the recording is finished from its chunks. A `stop` that comes later is ignored.
 - The screen lock is requested **before** the microphone and not awaited: WebKit accepts it only shortly
   after a tap.
@@ -77,6 +76,8 @@ a browser.
   header: 641 bytes in Chromium, against about 16 KB for each second of sound.
 - The clip does not go through the duration check for picked files. The recorder has the limit, and
   a recording in parts states the duration 0 in the header that `readMp4DurationSec` reads.
+- For the same reason the known `durationSec` goes with the file into the outbox. Without it the feed would
+  show "0:00" until the server has processed the recording. A 0 in the header now counts as unknown.
 
 ### 3. The limit is checked by the clock
 
@@ -137,6 +138,9 @@ still be dropped on the panel.
 
 `Sheet.vue` learns with one event that the panel is asking, recording or stopping. It then holds "Keep" and
 counts the form as changed, so that "Cancel" asks. The recording goes on while this question is open.
+
+While the form saves, the whole panel is disabled: a recording that starts then would be lost when the form
+closes. The "asking" state has a "not now" of its own, because a phone may never answer.
 
 `chooseAnother` keeps the file until another one is accepted.
 

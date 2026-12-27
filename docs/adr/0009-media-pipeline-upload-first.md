@@ -24,6 +24,8 @@ serve" is not an option for video.
 
 ## Decision
 
+_Amended 2026-12-27:_ the word form records a voice too, see ADR-0029.
+
 **Upload-first, no in-browser recording in v1.** The app accepts any
 audio/video file up to 250MB. Duration limits are per kind: video ≤20s
 (weight + transcode cost), audio ≤3min (cheap in every dimension — ~1MB

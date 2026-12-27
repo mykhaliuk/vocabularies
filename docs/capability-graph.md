@@ -62,7 +62,9 @@ placeholder awaiting its ticket.
 - `components/compose/DiscardSheet.vue`
 - `components/compose/MediaAttach.vue`
 - `components/compose/PremiumSheet.vue`
+- `components/compose/RecordedClip.vue`
 - `components/compose/SpeakerChips.vue`
+- `components/compose/VoiceRecording.vue`
 - `components/entry/ActionsMenu.vue`
 - `components/entry/DeleteSheet.vue`
 - `components/feed/AudioPlayer.vue`
@@ -91,11 +93,11 @@ placeholder awaiting its ticket.
 - `composables/useSignOut.ts`
 - `composables/useSpeakerLine.ts`
 - `composables/useTheme.ts`
+- `composables/useVoiceRecorder.ts`
 - `error.vue`
 - `layouts/app-detail.vue`
 - `layouts/app.vue`
 - `layouts/default.vue`
-- `pages/dev/recorder-spike.vue`
 - `pages/discover.vue`
 - `pages/fr.vue`
 - `pages/index.vue`

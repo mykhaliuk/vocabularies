@@ -55,6 +55,8 @@ crystallizes during planning, add it here in the same PR.
   an entry.
 - **media** — the umbrella term for a moment's file, audio or video alike.
   The entity is called _media_, never "audio" — video is a first-class kind.
+- **voice recording** — a voice clip that the person records in the word form.
+  From "Keep" on it is an original like each uploaded file (ADR-0029).
 - **original** — the media file exactly as the user uploaded it, kept forever
   as the source of truth; never served to the app directly.
 - **derivative** — the normalized rendition produced from an original (720p

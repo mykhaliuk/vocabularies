@@ -4,6 +4,7 @@ import {
   Check,
   Loader2,
   Lock,
+  Mic,
   Repeat,
   RefreshCw,
   Upload,
@@ -13,6 +14,7 @@ import {
 import type { ComposePhase } from '~/composables/useMediaUpload';
 import type { Entitlements } from '~/server/utils/entitlements';
 import type { MediaView } from '~/server/utils/entry-view';
+import { canRecordVoice, type VoiceClip } from '~/composables/useVoiceRecorder';
 import {
   ALLOWED_MEDIA_CONTENT_TYPES,
   AUDIO_ACCEPT,
@@ -20,21 +22,13 @@ import {
   TYPE_BY_EXTENSION,
 } from '~/shared/media-types';
 
-// The media affordance (docs/design/prototype/project/Vocabu/media-spec.html).
-// Tier decides the shape: premium gets one combined control that infers the
-// kind from the file; everyone else gets the voice path plus a visibly locked
-// video affordance, because a gate folded into a combined control would only
-// ever surface as a failure after the fact.
-//
-// Every lock here is presentation. The server is the gate: a bypassed control
-// still lands on 403 VIDEO_UPLOAD_FORBIDDEN, which is why the failed state
-// below has a branch for it rather than a dead end.
 const props = defineProps<{
   file: File | null;
   // The clip the word being edited already carries, until it is removed or a
   // replacement is picked; always null while composing a fresh word.
   keptMedia: MediaView | null;
   phase: ComposePhase;
+  isLocked: boolean;
   progress: number;
   entitlements: Entitlements | null;
   errorCode: string | undefined;
@@ -42,10 +36,10 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  'update:file': [File | null];
+  'update:file': [file: File | null, durationSec?: number];
   'remove-kept': [];
+  'update:is-recorder-active': [boolean];
   retry: [];
-  swap: [];
   'see-premium': [];
 }>();
 
@@ -66,6 +60,51 @@ const limits = computed(() => props.entitlements);
 const inputRef = ref<HTMLInputElement | null>(null);
 const dragging = ref(false);
 const localError = ref<string | undefined>();
+
+const recordedClip = shallowRef<VoiceClip | null>(null);
+const recordedPlayer = ref<{ pause: () => void } | null>(null);
+const isChoosing = ref(false);
+let latestPick = 0;
+
+const voice = useVoiceRecorder({
+  readLimitSec: () => limits.value?.maxAudioDurationSec ?? 0,
+  onClip: (clip) => {
+    recordedClip.value = clip;
+    emit('update:file', clip.file, clip.durationSec);
+  },
+});
+const {
+  phase: voicePhase,
+  isActive: isRecorderActive,
+  failure: voiceFailure,
+  elapsedSec,
+  liveLevels,
+} = voice;
+
+watch(isRecorderActive, (isActive) =>
+  emit('update:is-recorder-active', isActive),
+);
+
+const isRecordingSupported = ref(false);
+onMounted(() => {
+  isRecordingSupported.value = canRecordVoice();
+});
+const canRecord = computed(
+  () => isRecordingSupported.value && limits.value !== null,
+);
+
+const isRecordedFile = computed(
+  () => recordedClip.value !== null && recordedClip.value.file === props.file,
+);
+const hasClip = computed(() => props.file !== null || props.keptMedia !== null);
+
+watch(
+  () => props.file,
+  () => {
+    isChoosing.value = false;
+    if (!isRecordedFile.value) recordedClip.value = null;
+  },
+);
 
 const selectedIsVideo = computed(() =>
   props.file ? isVideoFile(props.file) : false,
@@ -156,7 +195,9 @@ const withRosterType = (file: File): File | null => {
 
 const accept = async (picked: File | undefined) => {
   if (!picked) return;
-  localError.value = undefined;
+  forgetProblems();
+  latestPick += 1;
+  const pick = latestPick;
 
   // Strict roster gate: the server requires a contentType from the same
   // roster, so anything outside it would only die later as a bare 400 —
@@ -178,7 +219,9 @@ const accept = async (picked: File | undefined) => {
     const limitSec = isVideoFile(file)
       ? caps.maxVideoDurationSec
       : caps.maxAudioDurationSec;
-    if (!(await withinDuration(file, limitSec))) {
+    const isWithinDuration = await withinDuration(file, limitSec);
+    if (pick !== latestPick) return;
+    if (!isWithinDuration) {
       localError.value = t('app.compose.media.tooLong', {
         video: durationLabel(caps.maxVideoDurationSec),
         audio: durationLabel(caps.maxAudioDurationSec),
@@ -204,15 +247,40 @@ const onDrop = (event: DragEvent) => {
 
 const openPicker = () => inputRef.value?.click();
 
-const chooseAnother = () => {
+const forgetProblems = () => {
   localError.value = undefined;
-  emit('update:file', null);
-  emit('swap');
-  void nextTick(openPicker);
+  voiceFailure.value = null;
 };
 
+const startRecording = () => {
+  forgetProblems();
+  latestPick += 1;
+  void voice.start();
+};
+
+const replaceClip = () => {
+  if (canRecord.value) isChoosing.value = true;
+  else openPicker();
+};
+
+const keepClip = () => {
+  forgetProblems();
+  latestPick += 1;
+  isChoosing.value = false;
+};
+
+const reset = () => {
+  voice.discard();
+  recordedPlayer.value?.pause();
+  forgetProblems();
+  latestPick += 1;
+  isChoosing.value = false;
+};
+
+defineExpose({ reset });
+
 const clearFile = () => {
-  localError.value = undefined;
+  forgetProblems();
   emit('update:file', null);
 };
 
@@ -224,6 +292,9 @@ const isKeeping = computed(() => props.phase === 'keeping');
 const isBusy = computed(
   () => isUploading.value || isFinalizing.value || isKeeping.value,
 );
+watch(isBusy, (isSending) => {
+  if (isSending) forgetProblems();
+});
 const busyLabel = computed(() => {
   if (isKeeping.value) return t('app.compose.media.keeping');
   if (isFinalizing.value) return t('app.compose.media.normalizing');
@@ -274,11 +345,87 @@ const bars = Array.from({ length: BAR_COUNT }, (_, index) =>
 );
 const litBars = computed(() => Math.round((props.progress / 100) * BAR_COUNT));
 
+const voiceProblem = computed(() => {
+  if (voiceFailure.value === null) return null;
+  return voiceFailure.value === 'empty'
+    ? {
+        title: t('app.compose.media.emptyTitle'),
+        body: t('app.compose.media.emptyBody'),
+      }
+    : {
+        title: t('app.compose.media.refusedTitle'),
+        body: t('app.compose.media.refusedBody'),
+      };
+});
+const problem = computed(() =>
+  localError.value
+    ? { title: localError.value, body: undefined }
+    : voiceProblem.value,
+);
+
+const voiceStatus = computed(() => {
+  if (voicePhase.value === 'asking') return t('app.compose.media.asking');
+  if (isRecorderActive.value) return t('app.compose.media.recording');
+  if (!isRecordedFile.value) return '';
+  return recordedClip.value?.isCutShort
+    ? t('app.compose.media.stoppedEarlyTitle')
+    : t('app.compose.media.keptVoice');
+});
+
+const panel = ref<HTMLElement | null>(null);
+watch(
+  voicePhase,
+  () => {
+    if (document.activeElement !== document.body) return;
+    const next =
+      panel.value?.querySelector<HTMLElement>('.audio__row') ??
+      panel.value?.querySelector<HTMLElement>('button');
+    next?.focus({ preventScroll: true });
+  },
+  { flush: 'post' },
+);
+
+const uploadLabel = computed(() =>
+  canUploadVideo.value
+    ? t('app.compose.media.orUploadCombined')
+    : t('app.compose.media.orUploadAudio'),
+);
+
 const keptLabel = computed(() =>
   props.keptMedia?.kind === 'video'
     ? t('app.compose.media.keptVideo')
     : t('app.compose.media.keptVoice'),
 );
+
+const clipLabel = computed(() => {
+  if (props.file === null) return keptLabel.value;
+  return selectedIsVideo.value
+    ? t('app.compose.media.keptVideo')
+    : t('app.compose.media.keptVoice');
+});
+
+const removeClip = () => {
+  if (props.file === null) emit('remove-kept');
+  else clearFile();
+};
+
+const zoneTitle = computed(() => {
+  if (canRecord.value) return t('app.compose.media.record');
+  return canUploadVideo.value
+    ? t('app.compose.media.ctaCombined')
+    : t('app.compose.media.ctaAudio');
+});
+
+const zoneHint = computed(() => {
+  const audio = audioLimitLabel.value;
+  if (canRecord.value) return t('app.compose.media.recordHint', { audio });
+  return canUploadVideo.value
+    ? t('app.compose.media.hintCombined', {
+        audio,
+        video: videoLimitLabel.value,
+      })
+    : t('app.compose.media.hintAudio', { audio });
+});
 
 const keptDetail = computed(() => {
   const status = props.keptMedia?.status;
@@ -289,12 +436,21 @@ const keptDetail = computed(() => {
 </script>
 
 <template>
-  <div class="attach">
-    <!-- failed: one plain-language line, then a way forward. The entitlement
-         branch offers premium instead of a retry that cannot succeed. Only
-         MEDIA failures land here — a form-level error has no file and belongs
-         to the sheet, not to this panel. -->
-    <div v-if="isMediaFailure || localError" class="attach__panel">
+  <fieldset ref="panel" class="attach" :disabled="isLocked">
+    <span class="attach__live" role="status">{{ voiceStatus }}</span>
+
+    <div v-if="isRecorderActive" class="attach__panel">
+      <ComposeVoiceRecording
+        :phase="voicePhase"
+        :elapsed-sec="elapsedSec"
+        :limit-sec="limits?.maxAudioDurationSec ?? 0"
+        :levels="liveLevels"
+        @stop="voice.stop"
+        @give-up="voice.discard"
+      />
+    </div>
+
+    <div v-else-if="isMediaFailure" class="attach__panel">
       <div class="attach__fail">
         <AlertCircle :size="17" class="attach__fail-icon" aria-hidden="true" />
         <p class="attach__fail-text">
@@ -314,31 +470,19 @@ const keptDetail = computed(() => {
           <template #left><Lock :size="15" /></template>
           {{ t('app.compose.media.seePremium') }}
         </VButton>
-        <VButton
-          v-else-if="!localError"
-          variant="secondary"
-          size="sm"
-          @click="emit('retry')"
-        >
+        <VButton v-else variant="secondary" size="sm" @click="emit('retry')">
           <template #left><RefreshCw :size="15" /></template>
           {{ t('app.compose.media.tryAgain') }}
         </VButton>
-        <button type="button" class="attach__outline" @click="chooseAnother">
+        <button type="button" class="attach__outline" @click="openPicker">
           {{ t('app.compose.media.chooseAnother') }}
         </button>
-        <button
-          v-if="isNotKept"
-          type="button"
-          class="attach__outline"
-          @click="clearFile"
-        >
+        <button type="button" class="attach__outline" @click="clearFile">
           {{ t('app.compose.media.remove') }}
         </button>
       </div>
     </div>
 
-    <!-- uploading / normalizing: filename and percentage, then the kind's own
-         progress body — bars for a voice clip, a framed strip for a video. -->
     <div v-else-if="file && isBusy" class="attach__panel">
       <div class="attach__head">
         <Upload v-if="isUploading" :size="15" aria-hidden="true" />
@@ -365,105 +509,124 @@ const keptDetail = computed(() => {
       </div>
     </div>
 
-    <!-- attached and waiting for Keep: confirm what is held, offer a swap -->
-    <div v-else-if="file" class="attach__panel">
-      <div class="attach__kept">
-        <span class="attach__tick" aria-hidden="true"
-          ><Check :size="11"
-        /></span>
-        <span class="attach__kept-label">
-          {{
-            selectedIsVideo
-              ? t('app.compose.media.keptVideo')
-              : t('app.compose.media.keptVoice')
-          }}
-        </span>
-        <button type="button" class="attach__replace" @click="openPicker">
-          <Repeat :size="14" aria-hidden="true" />
-          {{ t('app.compose.media.replace') }}
-        </button>
-      </div>
-      <div class="attach__row">
-        <span class="attach__name">{{ file.name }}</span>
-        <button
-          type="button"
-          class="attach__remove"
-          :aria-label="t('app.compose.media.remove')"
-          @click="clearFile"
-        >
-          <X :size="16" />
-        </button>
-      </div>
-    </div>
-
-    <!-- the clip the word already has: same kept furniture as a fresh pick,
-         so replace and remove sit where the composer left them. -->
-    <div v-else-if="keptMedia" class="attach__panel">
-      <div class="attach__kept">
-        <span class="attach__tick" aria-hidden="true"
-          ><Check :size="11"
-        /></span>
-        <span class="attach__kept-label">{{ keptLabel }}</span>
-        <button type="button" class="attach__replace" @click="openPicker">
-          <Repeat :size="14" aria-hidden="true" />
-          {{ t('app.compose.media.replace') }}
-        </button>
-      </div>
-      <div class="attach__row">
-        <span class="attach__name">{{ keptDetail }}</span>
-        <button
-          type="button"
-          class="attach__remove"
-          :aria-label="t('app.compose.media.remove')"
-          @click="emit('remove-kept')"
-        >
-          <X :size="16" />
-        </button>
-      </div>
-    </div>
-
-    <!-- idle: the dropzone. Premium accepts either kind; everyone else gets
-         the voice path with the video gate stated before it can be hit. -->
     <div v-else class="attach__panel">
-      <button
-        type="button"
-        class="attach__zone"
-        :class="{ 'attach__zone--drag': dragging }"
-        @click="openPicker"
-        @dragover.prevent="dragging = true"
-        @dragleave="dragging = false"
-        @drop="onDrop"
-      >
-        <span class="attach__badge"><Upload :size="22" /></span>
-        <span class="attach__title">
-          {{
-            canUploadVideo
-              ? t('app.compose.media.ctaCombined')
-              : t('app.compose.media.ctaAudio')
-          }}
-        </span>
-        <span v-if="limits" class="attach__hint">
-          {{
-            canUploadVideo
-              ? t('app.compose.media.hintCombined', {
-                  audio: audioLimitLabel,
-                  video: videoLimitLabel,
-                })
-              : t('app.compose.media.hintAudio', { audio: audioLimitLabel })
-          }}
-        </span>
-      </button>
+      <div v-if="problem" class="attach__problem">
+        <div class="attach__fail" role="alert">
+          <AlertCircle
+            :size="17"
+            class="attach__fail-icon"
+            aria-hidden="true"
+          />
+          <p class="attach__fail-text">
+            <b class="attach__fail-title">{{ problem.title }}</b>
+            <span v-if="problem.body">{{ problem.body }}</span>
+          </p>
+        </div>
+        <div v-if="!hasClip || isRecordedFile" class="attach__acts">
+          <button
+            v-if="canRecord && (voiceProblem || !hasClip)"
+            type="button"
+            class="attach__outline"
+            @click="startRecording"
+          >
+            {{
+              voiceProblem
+                ? t('app.compose.media.tryAgain')
+                : t('app.compose.media.record')
+            }}
+          </button>
+          <button type="button" class="attach__outline" @click="openPicker">
+            {{
+              voiceProblem
+                ? t('app.compose.media.uploadClip')
+                : t('app.compose.media.chooseAnother')
+            }}
+          </button>
+        </div>
+      </div>
 
-      <button
-        v-if="entitlements && !canUploadVideo"
-        type="button"
-        class="attach__note"
-        @click="emit('see-premium')"
-      >
-        <Lock :size="13" aria-hidden="true" />
-        {{ t('app.compose.media.lockedNote') }}
-        <b>{{ t('app.compose.media.seePremium') }}</b>
-      </button>
+      <ComposeRecordedClip
+        v-if="isRecordedFile && recordedClip"
+        ref="recordedPlayer"
+        :clip="recordedClip"
+        @record-again="startRecording"
+        @remove="clearFile"
+      />
+
+      <template v-else-if="hasClip && !isChoosing">
+        <div class="attach__kept">
+          <span class="attach__tick" aria-hidden="true"
+            ><Check :size="11"
+          /></span>
+          <span class="attach__kept-label">{{ clipLabel }}</span>
+          <button type="button" class="attach__replace" @click="replaceClip">
+            <Repeat :size="14" aria-hidden="true" />
+            {{ t('app.compose.media.replace') }}
+          </button>
+        </div>
+        <div class="attach__row">
+          <span class="attach__name">{{ file ? file.name : keptDetail }}</span>
+          <button
+            type="button"
+            class="attach__remove"
+            :aria-label="t('app.compose.media.remove')"
+            @click="removeClip"
+          >
+            <X :size="16" />
+          </button>
+        </div>
+      </template>
+
+      <template v-else-if="hasClip || !problem">
+        <button
+          type="button"
+          class="attach__zone"
+          :class="{
+            'attach__zone--drag': dragging,
+            'attach__zone--record': canRecord,
+          }"
+          @click="canRecord ? startRecording() : openPicker()"
+          @dragover.prevent="dragging = true"
+          @dragleave="dragging = false"
+          @drop="onDrop"
+        >
+          <span class="attach__badge">
+            <Mic v-if="canRecord" :size="22" />
+            <Upload v-else :size="22" />
+          </span>
+          <span class="attach__title">{{ zoneTitle }}</span>
+          <span v-if="limits" class="attach__hint">{{ zoneHint }}</span>
+        </button>
+
+        <button
+          v-if="canRecord"
+          type="button"
+          class="attach__line"
+          @click="openPicker"
+        >
+          <Upload :size="15" aria-hidden="true" />
+          {{ uploadLabel }}
+        </button>
+        <button
+          v-if="isChoosing"
+          type="button"
+          class="attach__line attach__line--back"
+          @click="keepClip"
+        >
+          {{ t('app.compose.media.keepThisOne') }}
+        </button>
+
+        <button
+          v-if="entitlements && !canUploadVideo"
+          type="button"
+          class="attach__note"
+          @click="emit('see-premium')"
+        >
+          <Lock :size="13" aria-hidden="true" />
+          {{ t('app.compose.media.lockedNote') }}
+          <b>{{ t('app.compose.media.seePremium') }}</b>
+        </button>
+      </template>
     </div>
 
     <input
@@ -473,12 +636,29 @@ const keptDetail = computed(() => {
       class="attach__input"
       @change="onPick"
     />
-  </div>
+  </fieldset>
 </template>
 
 <style scoped>
 .attach {
-  margin-top: 18px;
+  min-width: 0;
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.attach:disabled button {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.attach__live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Blue is the media accent throughout, so audio and video read as siblings. */
@@ -510,6 +690,36 @@ const keptDetail = computed(() => {
 .attach__zone--drag {
   border-color: var(--secondary);
   background: var(--secondary-soft);
+}
+
+.attach__zone--record {
+  border-style: solid;
+  background: var(--surface);
+}
+
+.attach__line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: var(--tap-min);
+  margin: 8px 0 -8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--w-medium);
+  color: var(--link);
+}
+.attach__line--back {
+  color: var(--ink-2);
+}
+
+.attach__problem:not(:last-child) {
+  margin-bottom: 12px;
 }
 
 .attach__badge {

@@ -161,8 +161,6 @@ const runFfmpeg = async (args: string[]) => {
 };
 
 // Mono 8kHz PCM decode → PEAK_COUNT max-abs buckets normalized to 0..100.
-// Computing peaks server-side is what frees the client from capturing them
-// at record time (there is no record time — uploads only).
 const extractPeaks = async (path: string): Promise<number[] | null> => {
   let pcm: Buffer;
   try {
