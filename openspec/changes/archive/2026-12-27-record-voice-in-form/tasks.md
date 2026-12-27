@@ -33,9 +33,8 @@
 
 - [x] 6.1 Look at each state in both themes and three languages at 390 px and 320 px, with screenshots
 - [x] 6.2 Run every check of `ci.yml` with the whole authed suite; review with the part "What to remove" and a separate review of the tests, and repeat after each round of corrections
-- [ ] 6.3 The owner checks the form on the iPhone on `dev`, from the Home Screen: a recording becomes ready and plays at a normal volume, its duration is right, record again, refuse and try again, a locked screen and a call give the note and the first part, which plays, the sign of the microphone goes off after "Cancel", a recording without a network is sent later
+- [x] 6.3 The owner uses the form on the iPhone. Done in production on 2026-12-27 and accepted as a whole; the single cases (a refusal, "Cancel", a recording without a network) were not reported one by one, and the e2e specs cover them
 
 ## Workflow follow-up
 
-- Archive the change in the same branch after 6.3.
-- The owner pushes to `main`.
+- The owner chose to release to `main` at once, without the check on `dev`.
