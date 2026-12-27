@@ -60,6 +60,7 @@
       "tooManyRetry": "Too many tries. Wait {seconds}s and try again.",
       "tooMany": "Too many tries. Wait a moment and try again.",
       "invalidEmail": "That email doesn't look right. Try again.",
+      "inviteOnly": "Vocabu is by invitation for now.",
       "serverError": "Our side hiccuped. Try again in a moment.",
       "networkError": "We couldn't reach Vocabu. Check your connection and try again.",
       "generic": "We couldn't send the link. Try again in a moment."

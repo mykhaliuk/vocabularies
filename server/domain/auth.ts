@@ -42,6 +42,15 @@ export interface ClaimConfirmInput {
 
 // Mint a sign-in token; when a poll key rides along (installed PWA), bind it
 // to a pending claim. Lazy cleanup — an admitted crutch, not a design.
+export const hasAccountFor = async (email: string): Promise<boolean> => {
+  const [account] = await useDb()
+    .select({ id: users.id })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${email}`)
+    .limit(1);
+  return account !== undefined;
+};
+
 // Postgres has no native row TTL, and every scheduler we could point at it is
 // worse on our infra (Vercel cron needs a secret + endpoint; pg_cron never
 // fires on Neon's scale-to-zero compute). So expired tokens are swept here, at

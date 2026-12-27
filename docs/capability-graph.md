@@ -16,7 +16,7 @@ None — every route has a caller and every call resolves.
 | `GET /api/auth/callback` | _none — reached by browser navigation from the emailed magic link, never by a client fetch._ | `auth.armClaimConfirmation`<br>`auth.consumeSigninToken`<br>`auth.createSessionForEmail` |
 | `POST /api/auth/confirm` | `composables/useSigninPoll.ts` | `auth.claimAndMintSession`<br>`auth.consumeConfirmAttempt` |
 | `POST /api/auth/logout` | `composables/useSession.ts` | `auth.endSession` |
-| `POST /api/auth/magic-link` | `composables/useMagicLink.ts` | `auth.mintSigninToken` |
+| `POST /api/auth/magic-link` | `composables/useMagicLink.ts` | `auth.hasAccountFor`<br>`auth.mintSigninToken` |
 | `POST /api/auth/poll` | `composables/useSigninPoll.ts` | `auth.findArmedClaim` |
 | `GET /api/cron/ratelimit-probe` | _none — invoked by Vercel Cron (vercel.json), never by a client_ | _inline_ |
 | `GET /api/dev/error` | _none — called by hand to check Sentry on dev_ | _inline_ |
@@ -120,7 +120,7 @@ placeholder awaiting its ticket.
 
 | Module | Layer | Operations | Entities | Calls |
 | --- | --- | --- | --- | --- |
-| `server/domain/auth.ts` | domain | `armClaimConfirmation`<br>`claimAndMintSession`<br>`consumeConfirmAttempt`<br>`consumeSigninToken`<br>`createSessionForEmail`<br>`endSession`<br>`findArmedClaim`<br>`mintSigninToken`<br>`resolveSession` | `magicLinkTokens`, `sessions`, `signinClaims`, `users` | — |
+| `server/domain/auth.ts` | domain | `armClaimConfirmation`<br>`claimAndMintSession`<br>`consumeConfirmAttempt`<br>`consumeSigninToken`<br>`createSessionForEmail`<br>`endSession`<br>`findArmedClaim`<br>`hasAccountFor`<br>`mintSigninToken`<br>`resolveSession` | `magicLinkTokens`, `sessions`, `signinClaims`, `users` | — |
 | `server/domain/entitlements.ts` | domain | `loadEntitlements` | `users` | — |
 | `server/domain/entries.ts` | domain | `attachEntryMedia`<br>`attachWaitingMedia`<br>`createEntry`<br>`deleteOwnEntry`<br>`getFeedPage`<br>`getOwnEntry`<br>`removeEntryMedia`<br>`removeNamedMedia`<br>`updateOwnEntry` | `entries`, `media`, `speakers` | `media.bindUploadOnce`<br>`media.mintUploadSlot`<br>`speakers.findOwnSpeaker`<br>`speakers.getOwnSpeaker` |
 | `server/domain/health.ts` | domain | `checkDbHealth` | — | — |
@@ -226,6 +226,7 @@ flowchart LR
     o_auth_createSessionForEmail["auth.createSessionForEmail"]
     o_auth_endSession["auth.endSession"]
     o_auth_findArmedClaim["auth.findArmedClaim"]
+    o_auth_hasAccountFor["auth.hasAccountFor"]
     o_auth_mintSigninToken["auth.mintSigninToken"]
     o_auth_resolveSession["auth.resolveSession"]
     o_entitlements_loadEntitlements["entitlements.loadEntitlements"]
@@ -275,6 +276,7 @@ flowchart LR
   c_composables_useSession_ts --> r_POST__api_auth_logout
   r_POST__api_auth_logout --> o_auth_endSession
   c_composables_useMagicLink_ts --> r_POST__api_auth_magic_link
+  r_POST__api_auth_magic_link --> o_auth_hasAccountFor
   r_POST__api_auth_magic_link --> o_auth_mintSigninToken
   c_composables_useSigninPoll_ts --> r_POST__api_auth_poll
   r_POST__api_auth_poll --> o_auth_findArmedClaim
@@ -339,6 +341,7 @@ flowchart LR
   o_auth_createSessionForEmail --> e_magicLinkTokens
   o_auth_endSession --> e_magicLinkTokens
   o_auth_findArmedClaim --> e_magicLinkTokens
+  o_auth_hasAccountFor --> e_magicLinkTokens
   o_auth_mintSigninToken --> e_magicLinkTokens
   o_auth_resolveSession --> e_magicLinkTokens
   o_auth_armClaimConfirmation --> e_sessions
@@ -348,6 +351,7 @@ flowchart LR
   o_auth_createSessionForEmail --> e_sessions
   o_auth_endSession --> e_sessions
   o_auth_findArmedClaim --> e_sessions
+  o_auth_hasAccountFor --> e_sessions
   o_auth_mintSigninToken --> e_sessions
   o_auth_resolveSession --> e_sessions
   o_auth_armClaimConfirmation --> e_signinClaims
@@ -357,6 +361,7 @@ flowchart LR
   o_auth_createSessionForEmail --> e_signinClaims
   o_auth_endSession --> e_signinClaims
   o_auth_findArmedClaim --> e_signinClaims
+  o_auth_hasAccountFor --> e_signinClaims
   o_auth_mintSigninToken --> e_signinClaims
   o_auth_resolveSession --> e_signinClaims
   o_auth_armClaimConfirmation --> e_users
@@ -366,6 +371,7 @@ flowchart LR
   o_auth_createSessionForEmail --> e_users
   o_auth_endSession --> e_users
   o_auth_findArmedClaim --> e_users
+  o_auth_hasAccountFor --> e_users
   o_auth_mintSigninToken --> e_users
   o_auth_resolveSession --> e_users
   o_entitlements_loadEntitlements --> e_users

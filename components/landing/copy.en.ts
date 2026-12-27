@@ -119,7 +119,7 @@ export const landingCopyEn: LandingCopy = {
     emailPlaceholder: 'you@email.com',
     emailAria: 'your email',
     submit: 'get my login link',
-    note: "no password — we'll email you a link. free to start.",
+    note: "no password — we'll email you a link. by invitation for now.",
   },
   sent: {
     title: 'Check your inbox',

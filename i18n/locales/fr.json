@@ -60,6 +60,7 @@
       "tooManyRetry": "Trop de tentatives. Patientez {seconds}s et réessayez.",
       "tooMany": "Trop de tentatives. Patientez un instant et réessayez.",
       "invalidEmail": "Cette adresse e-mail ne semble pas valide. Réessayez.",
+      "inviteOnly": "Vocabu est sur invitation pour le moment.",
       "serverError": "Un souci est survenu de notre côté. Réessayez dans un instant.",
       "networkError": "Impossible de joindre Vocabu. Vérifiez votre connexion et réessayez.",
       "generic": "Impossible d'envoyer le lien. Réessayez dans un instant."

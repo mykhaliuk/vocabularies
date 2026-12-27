@@ -26,6 +26,7 @@ const translateError = (error: unknown, t: Translate): string => {
       return t('magicLink.errors.tooMany');
     }
     if (status === 400) return t('magicLink.errors.invalidEmail');
+    if (status === 403) return t('magicLink.errors.inviteOnly');
     if (typeof status === 'number' && status >= 500) {
       return t('magicLink.errors.serverError');
     }

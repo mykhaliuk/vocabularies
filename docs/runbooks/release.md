@@ -64,6 +64,30 @@ The Hobby plan can only go back one deployment.
 `RESEND_API_KEY` request a sign-in link; after a change to `QSTASH_*` upload an
 audio file. The first job on a new QStash queue can wait two minutes.
 
+## Invite a person
+
+Sign-in is by invitation (spec `sign-in-access`). A person without an account gets a
+link only when their address is in `SIGNIN_INVITED_EMAILS`.
+
+1. Vercel → the project → Settings → Environment Variables → `SIGNIN_INVITED_EMAILS`,
+   environment Production. Add the address to the value, with a comma before it. The
+   case of the letters does not matter.
+2. Deploy again: Deployments → the last production deployment → Redeploy. A changed
+   variable reaches only a new deployment.
+3. Tell the person to ask for a link on the landing.
+
+A person who has an account signs in without the list, so an address can leave the list
+after the first sign-in. To stop a person who has an account, the list is not enough:
+their account must go.
+
+The production build fails when the variable is not set. The version that runs stays in
+place.
+
+## Open sign-in for everybody
+
+Set `SIGNIN_INVITED_EMAILS` to `*` for Production and deploy again. To close sign-in
+again, put the list back and deploy again.
+
 ## Give a person video
 
 The person must sign in once, because the account does not exist before that.

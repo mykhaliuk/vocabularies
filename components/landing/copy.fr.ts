@@ -37,7 +37,7 @@ export const landingCopyFr: LandingCopy = {
     submit: 'recevoir mon lien de connexion',
     note:
       'pas de mot de passe — on vous envoie un lien par e-mail. ' +
-      'gratuit pour commencer.',
+      'sur invitation pour le moment.',
   },
   sent: {
     title: 'Vérifiez votre boîte mail',
