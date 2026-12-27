@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { Pause, Play } from 'lucide-vue-next';
-
 // `big` is the word-detail variant (word-detail-spec.html §Anatomy step 4):
 // the same player, given the room a page has and a feed card does not.
 // Colour is identical in both — blue is "media" (media-spec.html §236).
@@ -27,7 +25,6 @@ const source = useMomentSource({
 // Both variants' numbers live in utils/media-metrics.ts, where a unit test
 // pins the table and e2e/authed/media-ready.spec.ts pins that this component
 // consumes it — against the MinIO the e2e-authed job starts.
-const glyphSize = computed(() => AUDIO_METRICS[props.variant].glyphPx);
 const styleVars = computed(() => audioStyleVars(props.variant));
 
 // Number of bars synthesized when the entry has no analysed peaks, so the
@@ -49,8 +46,6 @@ const bars = computed<number[]>(() => {
   }
   return result;
 });
-
-const barHeight = (amplitude: number) => `${16 + amplitude * 84}%`;
 
 // Lazily-created element: audio is only fetched + built on the first play,
 // kept as a plain (non-reactive) ref so timeupdate churn does not trigger
@@ -84,20 +79,9 @@ watch(
   },
 );
 
-const clipInset = computed(
-  () => `inset(0 ${(1 - playedFraction.value) * 100}% 0 0)`,
+const shownDurationSec = computed(
+  () => props.durationSec ?? elementDurationSec.value,
 );
-
-const durationLabel = computed(() => {
-  const seconds = props.durationSec ?? elementDurationSec.value;
-  if (seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
-    return '0:00';
-  }
-  const total = Math.floor(seconds);
-  const minutes = Math.floor(total / 60);
-  const secs = total % 60;
-  return `${minutes}:${String(secs).padStart(2, '0')}`;
-});
 
 const onLoadedMetadata = () => {
   if (audioEl && Number.isFinite(audioEl.duration)) {
@@ -235,48 +219,14 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="audio" :style="styleVars">
-    <!-- The whole row is the control (as in the prototype), so the tap target
-         clears --tap-min even though the glyph box is 38px. -->
-    <button
-      type="button"
-      class="audio__row"
-      :aria-label="playing ? t('app.feed.audioPause') : t('app.feed.audioPlay')"
-      @click="toggle"
-    >
-      <span
-        class="audio__btn"
-        :class="{ 'audio__btn--playing': playing }"
-        aria-hidden="true"
-      >
-        <Pause v-if="playing" :size="glyphSize" :fill="'currentColor'" />
-        <Play v-else :size="glyphSize" :fill="'currentColor'" />
-      </span>
-
-      <span class="audio__wave" :style="{ '--audio-bar-count': bars.length }">
-        <span class="audio__bars" aria-hidden="true">
-          <span
-            v-for="(amplitude, index) in bars"
-            :key="index"
-            class="audio__bar"
-            :style="{ height: barHeight(amplitude) }"
-          />
-        </span>
-        <span
-          class="audio__bars audio__bars--played"
-          aria-hidden="true"
-          :style="{ clipPath: clipInset }"
-        >
-          <span
-            v-for="(amplitude, index) in bars"
-            :key="index"
-            class="audio__bar audio__bar--played"
-            :style="{ height: barHeight(amplitude) }"
-          />
-        </span>
-      </span>
-
-      <span class="audio__time">{{ durationLabel }}</span>
-    </button>
+    <FeedAudioRow
+      :bars="bars"
+      :played-fraction="playedFraction"
+      :is-playing="playing"
+      :duration-sec="shownDurationSec"
+      :variant="variant"
+      @toggle="toggle"
+    />
 
     <p v-if="failure" class="audio__failed" role="status">
       {{ failureText }}
@@ -285,87 +235,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Every metric that differs between the feed row and the detail page arrives
-   as a custom property from utils/media-metrics.ts, so no number below can
-   belong to one variant only. */
 .audio {
   width: 100%;
   max-width: var(--audio-max-w);
   margin: 0 auto;
-}
-
-.audio__row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: var(--tap-min);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-
-  &:active .audio__btn {
-    transform: scale(0.96);
-  }
-}
-
-/* Rounded rect, not a pill — buttons carry --r-btn per the brand rules. */
-.audio__btn {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--audio-btn);
-  height: var(--audio-btn);
-  border: 1.5px solid var(--blue-300);
-  border-radius: var(--r-btn);
-  background: transparent;
-  color: var(--secondary);
-  transition:
-    background var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
-}
-
-.audio__btn--playing {
-  background: var(--secondary-soft);
-}
-
-.audio__wave {
-  position: relative;
-  flex: 1;
-  height: var(--audio-wave-h);
-  overflow: hidden;
-}
-
-.audio__bars {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  gap: calc(55% / var(--audio-bar-count));
-}
-
-/* Overlay shares the base layer's exact box + bar geometry, so clipping it
-   from the right reveals a perfectly aligned "played" tint. clip-path (vs a
-   shrinking width) keeps the bars fixed instead of squashing them. */
-.audio__bars--played {
-  transition: clip-path var(--dur-base) linear;
-}
-
-/* --blue-100 (not -200) for the untouched track: the DS re-themes the -50/-100
-   steps for dark but deliberately leaves -200 at its light value, which would
-   make the unplayed bars outshine the played ones on a dark canvas. */
-.audio__bar {
-  flex: 1;
-  min-width: 0;
-  border-radius: 3px;
-  background: var(--blue-100);
-}
-
-.audio__bar--played {
-  background: var(--secondary);
 }
 
 .audio__failed {
@@ -374,21 +247,5 @@ onBeforeUnmount(() => {
   font-family: var(--font-sans);
   font-size: 13px;
   color: var(--ink-3);
-}
-
-.audio__time {
-  flex: 0 0 auto;
-  font-family: var(--font-sans);
-  font-size: 0.78rem;
-  font-weight: 500;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .audio__btn,
-  .audio__bars--played {
-    transition: none;
-  }
 }
 </style>

@@ -66,6 +66,7 @@ placeholder awaiting its ticket.
 - `components/entry/ActionsMenu.vue`
 - `components/entry/DeleteSheet.vue`
 - `components/feed/AudioPlayer.vue`
+- `components/feed/AudioRow.vue`
 - `components/feed/EmptyState.vue`
 - `components/feed/EntryCard.vue`
 - `components/feed/MediaBlock.vue`

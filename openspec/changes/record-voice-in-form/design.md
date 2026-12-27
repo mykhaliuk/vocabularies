@@ -22,12 +22,14 @@ See `proposal.md` for the reason. Read in the code at `4d778ff`:
 | What | Where | Result |
 | --- | --- | --- |
 | 3 minutes from the Home Screen | iPhone, iOS 27.2, 2026-12-26 | 180.1 s, 4.1 MB, `audio/mp4; codecs=mp4a.40.2`, one chunk per second |
+| 3 minutes with the meter | same phone, 2026-12-27 | 180.0 s in the file, 4.1 MB, loudest level 0.85, the wave moves; the `AudioContext` starts `suspended` and runs after `resume()` |
+| Locked screen during a recording | same, 2026-12-27 | the recording ends |
+| Call during a recording | same, 2026-12-27 | the recording ends when the phone rings, before an answer |
 | Permission | same | a question at each recording in Safari; accepted |
 | `ffmpeg` of the server, with the commands of `media-process.ts` | recordings of Chromium, 2026-12-27 | MP4 with AAC, MP4 with Opus and WebM are read and transcoded |
 
-**Not measured:** a locked screen or a call during a recording, the loudness meter together with
-the recorder on an iPhone, and an iPhone recording on the server. The first two can change this design, so
-task 1 measures them on the test page before the form is built. Task 6.3 covers the last one.
+**Not measured:** an iPhone recording on the server, and how much sound is left after a lock or a call.
+Task 6.3 covers both.
 
 ## Goals / Non-Goals
 
@@ -101,8 +103,8 @@ recording when the person changes the tab; accepted.
 An `AnalyserNode` on the same stream gives one level each 100 ms for the wave. Its `AudioContext` is
 resumed at the start and closed with the other devices. After the recording, `waveformBars` makes the still
 wave from the same levels. Each failure is logged and gives a flat wave, from zeros: an empty list
-gives no bars at all. The server still computes the real peaks (ADR-0009). If task 1 shows that the meter
-harms the recording on an iPhone, it goes, and the wave stays flat.
+gives no bars at all. The server still computes the real peaks (ADR-0009). On the iPhone the meter did not
+harm the recording.
 
 ### 6. The row of the player moves out first
 
@@ -145,7 +147,8 @@ It keeps upload as an equal source, and video for the picker.
 
 ## Risks / Trade-offs
 
-- [The meter disturbs the recorder on an iPhone] → measured in task 1, before the form is built.
+- [A call that the person does not answer ends the recording too] → accepted: the first part stays, and the
+  note says that it stopped early.
 - [A sound of the feed plays during a recording and is recorded] → the form does not stop it today;
   accepted, the person hears it.
 - [An iPhone recording differs from the one of Chromium for `ffmpeg`] → the check on the phone goes to

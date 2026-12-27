@@ -3,11 +3,11 @@
 ## 1. Measure on the iPhone
 
 - [x] 1.1 Add the meter and the early end on a hidden page and a muted track to `/dev/recorder-spike` (design 4, 5); in Chromium with its fake microphone the level moves, and a hidden page ends the recording
-- [ ] 1.2 The owner opens it from the Home Screen on `dev`: 3 minutes with the meter, a locked screen, a call. Write the numbers into the table of `design.md`, and change design 4 and 5 if they do not hold
+- [x] 1.2 The owner opens it from the Home Screen on `dev`: 3 minutes with the meter, a locked screen, a call. Write the numbers into the table of `design.md`, and change design 4 and 5 if they do not hold
 
 ## 2. Move that changes no behaviour
 
-- [ ] 2.1 Move the row of the player (button, wave, time) from `AudioPlayer.vue` to `components/feed/AudioRow.vue`, in a commit of its own (design 6); `media-ready`, `playback-retry`, `playback-cache` and `waveform` e2e specs stay green without a change, and screenshots of the feed and the word before and after are equal in both themes
+- [x] 2.1 Move the row of the player (button, wave, time) from `AudioPlayer.vue` to `components/feed/AudioRow.vue`, in a commit of its own (design 6); `media-ready`, `playback-retry`, `playback-cache` and `waveform` e2e specs stay green without a change, and screenshots of the feed and the word before and after are equal in both themes
 
 ## 3. The recorder
 
@@ -33,7 +33,7 @@
 
 - [ ] 6.1 Look at each state in both themes and three languages at 390 px and 320 px, with screenshots
 - [ ] 6.2 Run every check of `ci.yml` with the whole authed suite; review with the part "What to remove" and a separate review of the tests, and repeat after each round of corrections
-- [ ] 6.3 The owner checks the form on the iPhone on `dev`, from the Home Screen: a recording becomes ready and plays at a normal volume, its duration is right, record again, refuse and try again, a locked screen gives the note and the first part, the sign of the microphone goes off after "Cancel", a recording without a network is sent later
+- [ ] 6.3 The owner checks the form on the iPhone on `dev`, from the Home Screen: a recording becomes ready and plays at a normal volume, its duration is right, record again, refuse and try again, a locked screen and a call give the note and the first part, which plays, the sign of the microphone goes off after "Cancel", a recording without a network is sent later
 
 ## Workflow follow-up
 
