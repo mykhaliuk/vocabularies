@@ -1,35 +1,22 @@
 <script setup lang="ts">
-import { Bookmark, Feather, Home, Search, User } from 'lucide-vue-next';
+import { Feather, Home, User } from 'lucide-vue-next';
 
 const { t } = useI18n();
 const { open } = useCompose();
-
-const tabs = computed(() => [
-  { to: '/feed', icon: Home, label: t('app.nav.feed') },
-  { to: '/discover', icon: Search, label: t('app.nav.discover') },
-  { to: '/saved', icon: Bookmark, label: t('app.nav.saved') },
-  { to: '/profile', icon: User, label: t('app.nav.profile') },
-]);
 </script>
 
-<!-- Floating glass pill nav with a raised compose FAB between the tab
-     pairs (prototype chrome.jsx). The wrapper is pointer-transparent so
-     the page stays scrollable around the pill. -->
 <template>
   <div class="bottom-nav">
     <nav class="bottom-nav__pill" :aria-label="t('app.nav.label')">
       <NuxtLink
-        v-for="tab in tabs.slice(0, 2)"
-        :key="tab.to"
-        :to="tab.to"
+        to="/feed"
         class="bottom-nav__tab"
-        :aria-label="tab.label"
+        :aria-label="t('app.nav.feed')"
       >
-        <component :is="tab.icon" :size="23" />
+        <Home :size="23" />
         <span class="bottom-nav__dot" aria-hidden="true" />
       </NuxtLink>
       <div class="bottom-nav__fab-slot">
-        <!-- Opens the compose sheet mounted in the app layout (VKB-67). -->
         <button
           type="button"
           class="bottom-nav__fab"
@@ -40,13 +27,11 @@ const tabs = computed(() => [
         </button>
       </div>
       <NuxtLink
-        v-for="tab in tabs.slice(2)"
-        :key="tab.to"
-        :to="tab.to"
+        to="/profile"
         class="bottom-nav__tab"
-        :aria-label="tab.label"
+        :aria-label="t('app.nav.profile')"
       >
-        <component :is="tab.icon" :size="23" />
+        <User :size="23" />
         <span class="bottom-nav__dot" aria-hidden="true" />
       </NuxtLink>
     </nav>
@@ -89,8 +74,6 @@ const tabs = computed(() => [
   color: var(--ink-3);
   text-decoration: none;
 
-  /* vue-router marks the exact-active link; the DS active color + dot
-     hang off that attribute instead of a JS active flag. */
   &[aria-current='page'] {
     color: var(--primary);
 
@@ -99,10 +82,6 @@ const tabs = computed(() => [
     }
   }
 }
-
-/* The icon is the tab's only in-flow child, so it centers on the box by
-   itself; the active dot is taken out of flow (absolute) so its presence
-   or absence never shifts the icon off-centre. */
 .bottom-nav__dot {
   position: absolute;
   bottom: 3px;

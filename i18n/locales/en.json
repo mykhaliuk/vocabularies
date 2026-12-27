@@ -69,8 +69,6 @@
     "nav": {
       "label": "Main navigation",
       "feed": "Feed",
-      "discover": "Discover",
-      "saved": "Saved",
       "profile": "Profile",
       "compose": "New word",
       "back": "Back"
@@ -270,14 +268,6 @@
         "editBodyPartial": "Some of your changes are already saved and will stay.",
         "editConfirm": "Discard changes"
       }
-    },
-    "discover": {
-      "pageTitle": "Discover · Vocabu",
-      "placeholder": "Sweet moments from your people will show up here."
-    },
-    "saved": {
-      "pageTitle": "Saved · Vocabu",
-      "placeholder": "Words you save will wait for you here."
     },
     "profile": {
       "pageTitle": "Profile · Vocabu",

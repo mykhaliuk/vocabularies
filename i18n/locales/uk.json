@@ -69,8 +69,6 @@
     "nav": {
       "label": "Головна навігація",
       "feed": "Стрічка",
-      "discover": "Цікаве",
-      "saved": "Збережене",
       "profile": "Профіль",
       "compose": "Нове слово",
       "back": "Назад"
@@ -270,14 +268,6 @@
         "editBodyPartial": "Деякі ваші зміни вже збережено — вони залишаться.",
         "editConfirm": "Відкинути зміни"
       }
-    },
-    "discover": {
-      "pageTitle": "Цікаве · Vocabu",
-      "placeholder": "Тут з'являться теплі моменти ваших близьких."
-    },
-    "saved": {
-      "pageTitle": "Збережене · Vocabu",
-      "placeholder": "Збережені слова чекатимуть на вас тут."
     },
     "profile": {
       "pageTitle": "Профіль · Vocabu",

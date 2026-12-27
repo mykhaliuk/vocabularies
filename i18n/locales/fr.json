@@ -69,8 +69,6 @@
     "nav": {
       "label": "Navigation principale",
       "feed": "Fil",
-      "discover": "Découvrir",
-      "saved": "Enregistrés",
       "profile": "Profil",
       "compose": "Nouveau mot",
       "back": "Retour"
@@ -270,14 +268,6 @@
         "editBodyPartial": "Certaines de vos modifications sont déjà enregistrées et resteront.",
         "editConfirm": "Abandonner les modifications"
       }
-    },
-    "discover": {
-      "pageTitle": "Découvrir · Vocabu",
-      "placeholder": "Les jolis moments de vos proches apparaîtront ici."
-    },
-    "saved": {
-      "pageTitle": "Enregistrés · Vocabu",
-      "placeholder": "Les mots que vous gardez vous attendront ici."
     },
     "profile": {
       "pageTitle": "Profil · Vocabu",

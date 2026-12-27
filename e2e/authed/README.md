@@ -41,10 +41,10 @@ If the page has `middleware: 'auth'`, it belongs here.
 ```ts
 import { expect, test } from './fixtures';
 
-test('the saved tab lists loved words', async ({ authedPage }) => {
-  await authedPage.goto('/saved');
+test('the profile shows the link to my people', async ({ authedPage }) => {
+  await authedPage.goto('/profile');
   await expect(
-    authedPage.getByRole('heading', { name: /saved/i }),
+    authedPage.getByRole('link', { name: 'My people' }),
   ).toBeVisible();
 });
 ```

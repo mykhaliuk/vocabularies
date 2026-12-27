@@ -119,11 +119,11 @@ test('a slow screen opens before the server answers', async ({
   app,
   server,
 }) => {
-  server.delay(/^\/saved$/, NEVER_MS);
+  server.delay(/^\/profile$/, NEVER_MS);
 
-  await app.goto('/saved', { timeout: 15_000 });
+  await app.goto('/profile', { timeout: 15_000 });
 
-  await expectApp(app, /\/saved$/);
+  await expectApp(app, /\/profile$/);
 });
 
 test('a launch without a network after sign-out opens sign-in', async ({
@@ -146,9 +146,9 @@ test('a refusal closes a screen that opened from the device', async ({
   server,
 }) => {
   await app.context().clearCookies({ name: 'vocabu_session' });
-  server.delay(/^\/saved$/, NEVER_MS);
+  server.delay(/^\/profile$/, NEVER_MS);
 
-  await app.goto('/saved', { timeout: 15_000 });
+  await app.goto('/profile', { timeout: 15_000 });
 
   await expectSignIn(app);
   expect(await rememberedSession(app)).toBe('out');
@@ -262,7 +262,7 @@ test('a screen that the server renders after such a sign-out closes', async ({
     };
   });
 
-  await app.goto('/saved');
+  await app.goto('/profile');
 
   await expectSignIn(app);
   await expect.poll(() => rememberedSession(app)).toBe('out');

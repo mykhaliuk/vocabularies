@@ -259,29 +259,3 @@ test('a session that ended before a save goes to sign in', async ({
 
   await expect(authedPage).toHaveURL(/\/login/);
 });
-
-test('an answer that arrives after the person left does not move them', async ({
-  authedPage,
-}) => {
-  await openProfileByTap(authedPage);
-  await expect(nameButton(authedPage)).toBeVisible();
-  const gate = Promise.withResolvers<void>();
-  await authedPage.route('**/api/me', async (route) => {
-    await gate.promise;
-    await answerJson(401)(route);
-  });
-  await saveName(authedPage, 'Mira');
-  // Not the feed: it reads words, and after a refusal that read leads to sign-in.
-  await authedPage
-    .getByRole('navigation')
-    .getByRole('link', { name: 'Saved' })
-    .click();
-  await expect(authedPage).toHaveURL(/\/saved$/);
-
-  const late = authedPage.waitForResponse('**/api/me');
-  gate.resolve();
-  await late;
-  await authedPage.waitForTimeout(500);
-
-  await expect(authedPage).toHaveURL(/\/saved$/);
-});
