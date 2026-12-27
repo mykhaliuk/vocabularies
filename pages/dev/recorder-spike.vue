@@ -24,16 +24,38 @@ type Recording = {
   sizeBytes: number;
   chunkCount: number;
   recordedSec: number;
+  endReason: EndReason;
+  loudest: number | null;
+};
+
+type EndReason =
+  | 'stop tapped'
+  | 'time limit'
+  | 'page hidden'
+  | 'microphone muted'
+  | 'microphone ended'
+  | 'recorder stopped by itself'
+  | 'recorder error';
+
+type Meter = {
+  context: AudioContext;
+  analyser: AnalyserNode;
+  samples: Float32Array<ArrayBuffer>;
 };
 
 const MAX_RECORDING_SEC = 180;
 const CHUNK_MS = 1000;
-const TICK_MS = 200;
+const TICK_MS = 100;
+const STOP_WAIT_SEC = 3;
+const METER_WINDOW = 2048;
+const WAVE_BARS = 40;
 const PREFERRED_TYPES = ['audio/mp4', 'audio/webm'];
 
 const phase = ref<Phase>('idle');
 const elapsedSec = ref(0);
 const keepsScreenOn = ref(true);
+const showsLevel = ref(true);
+const levels = ref<number[]>([]);
 const errorText = ref('');
 const recording = ref<Recording | null>(null);
 const playbackSec = ref<number | null>(null);
@@ -44,7 +66,18 @@ let recorder: MediaRecorder | null = null;
 let stream: MediaStream | null = null;
 let wakeLock: WakeLockSentinel | null = null;
 let ticker: ReturnType<typeof setInterval> | undefined;
+let meter: Meter | null = null;
+let stopWait: ReturnType<typeof setInterval> | undefined;
+let finishRecording: (() => void) | null = null;
+let endReason: EndReason = 'stop tapped';
+let endedAt: number | null = null;
 let isUnmounted = false;
+
+const bars = computed(() => {
+  const latest = levels.value.slice(-WAVE_BARS);
+  const silence = Array.from({ length: WAVE_BARS - latest.length }, () => 0);
+  return [...silence, ...latest];
+});
 
 const log = (text: string) => {
   const time = new Date().toLocaleTimeString('en-GB');
@@ -80,8 +113,39 @@ const holdScreen = async () => {
   }
 };
 
+const openMeter = async (source: MediaStream) => {
+  if (!showsLevel.value) return;
+  try {
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = METER_WINDOW;
+    context.createMediaStreamSource(source).connect(analyser);
+    meter = { context, analyser, samples: new Float32Array(METER_WINDOW) };
+    context.addEventListener('statechange', () =>
+      log(`level meter ${context.state}`),
+    );
+    log(`level meter opened, ${context.state}, ${context.sampleRate} Hz`);
+    await context.resume();
+  } catch (error) {
+    log(`level meter failed: ${describeError(error)}`);
+  }
+};
+
+const readLevel = ({ analyser, samples }: Meter): number => {
+  analyser.getFloatTimeDomainData(samples);
+  let loudest = 0;
+  for (const sample of samples) loudest = Math.max(loudest, Math.abs(sample));
+  return Math.min(1, loudest);
+};
+
+const barHeight = (level: number) => `${8 + Math.sqrt(level) * 92}%`;
+
 const releaseDevices = () => {
   clearInterval(ticker);
+  clearInterval(stopWait);
+  finishRecording = null;
+  void meter?.context.close();
+  meter = null;
   stream?.getTracks().forEach((track) => track.stop());
   stream = null;
   recorder = null;
@@ -95,10 +159,26 @@ const forgetRecording = () => {
   playbackSec.value = null;
 };
 
-const stop = () => {
-  if (recorder === null || recorder.state === 'inactive') return;
+const waitForStop = () => {
+  let visibleSec = 0;
+  stopWait = setInterval(() => {
+    if (document.visibilityState === 'hidden') return;
+    visibleSec += 1;
+    if (visibleSec < STOP_WAIT_SEC) return;
+    log('recorder stop did not arrive');
+    finishRecording?.();
+  }, 1000);
+};
+
+const end = (reason: EndReason) => {
+  if (phase.value !== 'recording') return;
   phase.value = 'stopping';
-  recorder.stop();
+  endReason = reason;
+  endedAt = Date.now();
+  clearInterval(ticker);
+  log(`end: ${reason}`);
+  waitForStop();
+  if (recorder !== null && recorder.state !== 'inactive') recorder.stop();
 };
 
 const watchTrack = (track: MediaStreamTrack) => {
@@ -115,10 +195,18 @@ const beginRecording = (source: MediaStream) => {
   const active = new MediaRecorder(source, mimeType ? { mimeType } : {});
   const chunks: Blob[] = [];
   const startedAt = Date.now();
-  const secondsSinceStart = () => (Date.now() - startedAt) / 1000;
+  const [track] = source.getAudioTracks();
+  let hasChunk = false;
+  endedAt = null;
 
+  track?.addEventListener('mute', () => {
+    if (hasChunk) end('microphone muted');
+  });
+  track?.addEventListener('ended', () => end('microphone ended'));
   active.addEventListener('dataavailable', (event) => {
     if (event.data.size > 0) chunks.push(event.data);
+    if (!hasChunk && track?.muted) end('microphone muted');
+    hasChunk = true;
   });
   active.addEventListener('pause', () => log('recorder pause'));
   active.addEventListener('resume', () => log('recorder resume'));
@@ -126,14 +214,18 @@ const beginRecording = (source: MediaStream) => {
     const { error } = event as Event & { error?: unknown };
     errorText.value = describeError(error ?? 'recorder error');
     log(errorText.value);
-    releaseDevices();
-    phase.value = 'idle';
+    end('recorder error');
+    finish();
   });
   active.addEventListener('start', () =>
     log(`recorder start, ${active.mimeType || 'type not given'}`),
   );
-  active.addEventListener('stop', () => {
-    const recordedSec = secondsSinceStart();
+  let isFinished = false;
+  const finish = () => {
+    if (isFinished) return;
+    isFinished = true;
+    const recordedSec = ((endedAt ?? Date.now()) - startedAt) / 1000;
+    const hadMeter = meter !== null;
     releaseDevices();
     if (isUnmounted) return;
     const blob = new Blob(chunks, { type: active.mimeType });
@@ -149,21 +241,31 @@ const beginRecording = (source: MediaStream) => {
       sizeBytes: blob.size,
       chunkCount: chunks.length,
       recordedSec,
+      endReason,
+      loudest: hadMeter ? Math.max(0, ...levels.value) : null,
     };
+  };
+  active.addEventListener('stop', () => {
+    if (isFinished) return;
+    end('recorder stopped by itself');
+    finish();
   });
 
   active.start(CHUNK_MS);
   recorder = active;
+  finishRecording = finish;
   phase.value = 'recording';
   ticker = setInterval(() => {
-    elapsedSec.value = secondsSinceStart();
-    if (elapsedSec.value >= MAX_RECORDING_SEC) stop();
+    elapsedSec.value = (Date.now() - startedAt) / 1000;
+    if (meter) levels.value.push(readLevel(meter));
+    if (elapsedSec.value >= MAX_RECORDING_SEC) end('time limit');
   }, TICK_MS);
 };
 
 const start = async () => {
   errorText.value = '';
   elapsedSec.value = 0;
+  levels.value = [];
   forgetRecording();
   phase.value = 'asking';
   void holdScreen();
@@ -180,6 +282,10 @@ const start = async () => {
     }
     log(`microphone granted after ${Date.now() - askedAt} ms`);
     granted.getAudioTracks().forEach(watchTrack);
+    if (document.visibilityState === 'hidden') {
+      throw new Error('The page was hidden before the recording started');
+    }
+    void openMeter(granted);
     beginRecording(granted);
   } catch (error) {
     releaseDevices();
@@ -202,8 +308,7 @@ const onPlayerError = (event: Event) => {
 
 const onVisibility = () => {
   log(`page ${document.visibilityState}`);
-  const isBack = document.visibilityState === 'visible';
-  if (isBack && phase.value === 'recording') void holdScreen();
+  if (document.visibilityState === 'hidden') end('page hidden');
 };
 
 onMounted(() => {
@@ -233,7 +338,20 @@ onBeforeUnmount(() => {
       {{ formatTime(elapsedSec) }} / {{ formatTime(MAX_RECORDING_SEC) }}
     </p>
 
-    <VButton v-if="phase === 'recording'" full size="lg" @click="stop">
+    <div class="wave" aria-hidden="true">
+      <i
+        v-for="(level, index) in bars"
+        :key="index"
+        :style="{ height: barHeight(level) }"
+      />
+    </div>
+
+    <VButton
+      v-if="phase === 'recording'"
+      full
+      size="lg"
+      @click="end('stop tapped')"
+    >
       Stop
     </VButton>
     <VButton v-else full size="lg" :loading="phase !== 'idle'" @click="start">
@@ -248,6 +366,14 @@ onBeforeUnmount(() => {
       />
       Keep the screen on while recording
     </label>
+    <label class="option">
+      <input
+        v-model="showsLevel"
+        type="checkbox"
+        :disabled="phase !== 'idle'"
+      />
+      Show how loud the voice is
+    </label>
 
     <p v-if="errorText" class="error" role="alert">{{ errorText }}</p>
 
@@ -260,6 +386,7 @@ onBeforeUnmount(() => {
         @error="onPlayerError"
       />
       <ul>
+        <li>Ended by: {{ recording.endReason }}</li>
         <li>From start to stop: {{ recording.recordedSec.toFixed(1) }} s</li>
         <li>
           In the file:
@@ -271,6 +398,14 @@ onBeforeUnmount(() => {
         <li>
           Size: {{ (recording.sizeBytes / 1024).toFixed(0) }} KB in
           {{ recording.chunkCount }} chunks
+        </li>
+        <li>
+          Loudest level:
+          {{
+            recording.loudest === null
+              ? 'not measured'
+              : recording.loudest.toFixed(2)
+          }}
         </li>
       </ul>
     </section>
@@ -300,6 +435,19 @@ onBeforeUnmount(() => {
   font-size: 32px;
   font-variant-numeric: tabular-nums;
   text-align: center;
+}
+
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 44px;
+}
+
+.wave i {
+  flex: 1;
+  border-radius: 3px;
+  background: var(--secondary);
 }
 
 .option {
