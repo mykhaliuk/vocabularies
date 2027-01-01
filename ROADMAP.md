@@ -113,6 +113,46 @@ sign-up. Milestone tickets are created
 just-in-time as the previous milestone nears completion; the audited ticket
 tables live in the Linear project document «Roadmap M17–M22».
 
+## Order of work after M20
+
+Decided on 2027-01-01, after a review of the concept. It replaces the order of
+M19, M21 and M22 above; the milestone rows stay as the record of the first plan.
+
+The reason for the order: a family archive with one writer measures the
+discipline of one person, not the value for the family. People outside are
+invited only after two people can write to one place.
+
+| Stage | What                                  | Status         | Done when                                                                                        |
+| ----- | ------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------ |
+| A1    | Remove the empty tabs                 | ✅ done        | the navigation has the feed, a new word and the profile (2026-12-27)                             |
+| A2    | Record a voice in the app             | ✅ done        | the word form records sound (ADR-0029)                                                           |
+| A3    | The minimum for the data of others    | 🚧 in progress | sign-in by invitation ✅ (ADR-0031); account deletion, privacy page, backup, "could not process" |
+| B1    | A shared dictionary, the smallest one | ⏳ planned     | two people write to one dictionary and see whose word each one is                                |
+| A5    | Invite families                       | ⏳ planned     | the owner's family first, then other families; the measure is set before the invitations         |
+| C     | The memory loop (M21, wider)          | ⏳ planned     | on this day, a monthly letter, search                                                            |
+| D     | Open sign-up (M22)                    | ⏳ planned     | terms, export, payments, the landing says what the app does, PRs are back (ADR-0022)             |
+
+What each stage holds:
+
+- **A3** costs no money. The rest of it: a person can delete the account; one
+  page says what is kept, where, who can see it and how to delete it; a
+  scheduled `pg_dump` goes to a private bucket; a file that cannot be processed
+  gets a final state; a check tells the owner when production is down.
+- **B1** is a dictionary with an owner and members. A member with the right to
+  write links one of their people, and their words about that person enter the
+  dictionary. One feed shows the words of all members and says whose each word
+  is. An invitation to a dictionary must also let the person sign in, so the rule
+  of ADR-0031 gets a third condition.
+- **A5** invites a family, not a person. The first test is the owner's own
+  family: does a second person start to add words.
+- The order of **C** and the rest of **B** depends on what A5 shows.
+
+Not built until somebody asks: a private mark on a word, a word left out of one
+dictionary, public dictionaries and follows, hearts and comments from other
+members, a native iOS shell, edits and deletions without a network.
+
+Collections (M19) are not built: a dictionary is the one way to group words.
+
 ## Out of scope for v0
 
 Follows, friends-only visibility. The words on the device left this list with
