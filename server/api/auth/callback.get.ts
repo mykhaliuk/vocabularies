@@ -3,6 +3,7 @@
 import * as Sentry from '@sentry/nuxt';
 import {
   armClaimConfirmation,
+  canSignInWith,
   consumeSigninToken,
   createSessionForEmail,
 } from '~/server/domain/auth';
@@ -58,6 +59,10 @@ export default defineEventHandler(async (event) => {
 
   let clickerUserId: string | undefined;
   try {
+    if (!(await canSignInWith(consumed.email))) {
+      return noStoreRedirect(event, '/login?error=invite-only');
+    }
+
     const session = await createSessionForEmail({
       email: consumed.email,
       userAgent,

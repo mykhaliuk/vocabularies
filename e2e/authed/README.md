@@ -91,5 +91,9 @@ Consequences worth remembering:
 - The server runs on **port 3100**, so it does not collide with a dev server
   or the smoke suite on 3000. `reuseExistingServer` is off: a server this
   config did not start writes no log to read links from.
+- A second server runs the same build on **port 3101** with a closed list of
+  invited addresses (`e2e/authed/closed-signin.ts`), on the same database. Only
+  `signin-access.spec.ts` talks to it. It writes its own log,
+  `tmp/e2e-authed-closed-server.log`.
 - Global setup fails with a named fix if the database is unreachable or the
   tables are missing, rather than letting every spec die on an opaque 500.

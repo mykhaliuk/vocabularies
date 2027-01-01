@@ -6,7 +6,6 @@ import {
   MessageCircle,
   Mic,
   Play,
-  Search,
   SquarePen,
   User,
 } from 'lucide-vue-next';
@@ -101,9 +100,7 @@ const FILLED_BARS = 11;
 
         <div class="fab">
           <span class="fab__t fab__t--active"><Home :size="20" /></span>
-          <span class="fab__t"><Search :size="20" /></span>
           <span class="fab__compose"><SquarePen :size="20" /></span>
-          <span class="fab__t"><Bookmark :size="20" /></span>
           <span class="fab__t"><User :size="20" /></span>
         </div>
       </div>

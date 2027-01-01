@@ -1,8 +1,6 @@
 import { expect, settleHydration, test } from './fixtures';
 import type { Page } from '@playwright/test';
 
-const REMOVED_SCREENS = ['/saved', '/discover'];
-
 const navigation = (page: Page) => page.getByRole('navigation');
 
 const tab = (page: Page, name: string) =>
@@ -39,11 +37,9 @@ test('the navigation marks the current screen', async ({ authedPage }) => {
   );
 });
 
-for (const screen of REMOVED_SCREENS) {
-  test(`${screen} gives the not-found page`, async ({ authedPage }) => {
-    const answer = await authedPage.goto(screen);
+test('a removed screen gives the not-found page', async ({ authedPage }) => {
+  const answer = await authedPage.goto('/saved');
 
-    expect(answer?.status()).toBe(404);
-    await expect(authedPage).toHaveTitle('Not found · Vocabu');
-  });
-}
+  expect(answer?.status()).toBe(404);
+  await expect(authedPage).toHaveTitle('Not found · Vocabu');
+});

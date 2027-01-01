@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { hasAccountFor, mintSigninToken } from '~/server/domain/auth';
+import { canSignInWith, mintSigninToken } from '~/server/domain/auth';
 import { getAppUrl } from '~/server/utils/app-url';
 import {
   generateRawToken,
@@ -10,8 +10,8 @@ import {
 import { useEmail } from '~/server/utils/email';
 import { checkMagicLinkRateLimits } from '~/server/utils/magic-link-ratelimit';
 import { resolveRequestLocale } from '~/server/utils/request-locale';
-import { isInvitedAddress } from '~/server/utils/signin-invites';
 import {
+  INVITE_ONLY_REFUSAL,
   MAGIC_LINK_TTL_MINUTES,
   MAGIC_LINK_TTL_MS,
   POLL_KEY_PATTERN,
@@ -51,10 +51,9 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const canSignIn = isInvitedAddress(email) || (await hasAccountFor(email));
-  if (!canSignIn) {
+  if (!(await canSignInWith(email))) {
     setResponseHeader(event, 'Cache-Control', 'no-store');
-    throw createError({ statusCode: 403, statusMessage: 'invite only' });
+    throw createError({ statusCode: 403, statusMessage: INVITE_ONLY_REFUSAL });
   }
 
   const token = generateRawToken();

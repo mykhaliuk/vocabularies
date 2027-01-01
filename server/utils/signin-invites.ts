@@ -1,16 +1,10 @@
-import { normalizeEmail } from '~/server/utils/auth';
-
 const EVERY_ADDRESS = '*';
 const PRODUCTION = 'production';
-
-const readInvitedAddresses = (): string[] | null => {
-  const setting = process.env.SIGNIN_INVITED_EMAILS;
-  if (setting === undefined || setting.trim() === '') return null;
-  return setting.split(',').map(normalizeEmail).filter(Boolean);
-};
+const ADDRESS_SEPARATOR = /[\s,;]+/;
 
 export const isInvitedAddress = (email: string): boolean => {
-  const invited = readInvitedAddresses();
-  if (invited === null) return process.env.APP_ENV !== PRODUCTION;
-  return invited.includes(EVERY_ADDRESS) || invited.includes(email);
+  const setting = process.env.SIGNIN_INVITED_EMAILS?.trim();
+  if (!setting) return process.env.APP_ENV !== PRODUCTION;
+  if (setting === EVERY_ADDRESS) return true;
+  return setting.toLowerCase().split(ADDRESS_SEPARATOR).includes(email);
 };

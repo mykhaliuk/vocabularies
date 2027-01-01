@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 import { HERMETIC_LAUNCH_ARGS } from './e2e/hermetic';
+import {
+  CLOSED_SIGNIN_PORT,
+  CLOSED_SIGNIN_URL,
+  INVITED_ADDRESS,
+} from './e2e/authed/closed-signin';
 import { FAKE_MICROPHONE_ARGS } from './e2e/authed/microphone-args';
 import { SERVER_LOG_PATH } from './e2e/authed/server-log';
 
@@ -142,19 +147,33 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'node node_modules/.bin/nuxt build && node scripts/e2e-server.js',
-    url: baseURL,
-    // Never adopt a server this config did not start: the sign-in fixture
-    // reads links from the log scripts/e2e-server.js writes, and a foreign
-    // dev server writes no such log.
-    reuseExistingServer: false,
-    timeout: 240_000,
-    env: {
-      ...STORAGE_PLACEHOLDER_ENV,
-      APP_URL: baseURL,
-      NITRO_PORT: String(PORT),
-      E2E_SERVER_LOG: SERVER_LOG_PATH,
+  webServer: [
+    {
+      command:
+        'node node_modules/.bin/nuxt build && node scripts/e2e-server.js',
+      url: baseURL,
+      reuseExistingServer: false,
+      timeout: 240_000,
+      env: {
+        ...STORAGE_PLACEHOLDER_ENV,
+        APP_URL: baseURL,
+        NITRO_PORT: String(PORT),
+        E2E_SERVER_LOG: SERVER_LOG_PATH,
+        SIGNIN_INVITED_EMAILS: '*',
+      },
     },
-  },
+    {
+      command: 'node scripts/e2e-server.js',
+      url: CLOSED_SIGNIN_URL,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: {
+        ...STORAGE_PLACEHOLDER_ENV,
+        APP_URL: CLOSED_SIGNIN_URL,
+        NITRO_PORT: String(CLOSED_SIGNIN_PORT),
+        E2E_SERVER_LOG: 'tmp/e2e-authed-closed-server.log',
+        SIGNIN_INVITED_EMAILS: INVITED_ADDRESS,
+      },
+    },
+  ],
 });

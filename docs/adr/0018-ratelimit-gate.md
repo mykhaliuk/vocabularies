@@ -72,6 +72,12 @@ runs both scripts over the same env matrix and fails if their answers diverge.
 The coupling is the test, not the comment. If a third gate appears, that is the
 moment the shared helper becomes worth extracting.
 
+> **Note, 2027-01-01.** A third gate exists: `scripts/signin-gate.js` (ADR-0031).
+> It does not share the rule of the two others and no helper was extracted. The
+> two gates above ask "is this a configured stage?", and a stage with a database
+> is one. The sign-in gate asks only "is this the production build?", because the
+> list of invited addresses is optional on each other stage.
+
 ## Consequences
 
 A stage cannot reach production without abuse control by accident any more, and

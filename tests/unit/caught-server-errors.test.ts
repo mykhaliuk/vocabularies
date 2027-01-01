@@ -63,6 +63,7 @@ beforeAll(() => {
       expiresAt: new Date(Date.now() + 60_000),
       pollKeyHash: Buffer.from('hash'),
     }),
+    canSignInWith: async () => true,
     createSessionForEmail: () => createSession(),
     armClaimConfirmation: fail,
     consumeConfirmAttempt: async () => ({

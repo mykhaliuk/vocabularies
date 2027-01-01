@@ -6,6 +6,7 @@ import { users } from '~/db/schema/users';
 import { useDb } from '~/server/utils/db';
 import { entitlementsOf } from '~/server/utils/entitlements';
 import { signSession } from '~/server/utils/session-jwt';
+import { isInvitedAddress } from '~/server/utils/signin-invites';
 import { CONFIRM_MAX_ATTEMPTS } from '~/shared/magic-link';
 import { DOMAIN_ERROR_CODES, DomainError } from './errors';
 import type { AuthUser } from '~/server/utils/auth';
@@ -40,9 +41,7 @@ export interface ClaimConfirmInput {
   ip: string | null;
 }
 
-// Mint a sign-in token; when a poll key rides along (installed PWA), bind it
-// to a pending claim. Lazy cleanup — an admitted crutch, not a design.
-export const hasAccountFor = async (email: string): Promise<boolean> => {
+const hasAccountFor = async (email: string): Promise<boolean> => {
   const [account] = await useDb()
     .select({ id: users.id })
     .from(users)
@@ -51,14 +50,9 @@ export const hasAccountFor = async (email: string): Promise<boolean> => {
   return account !== undefined;
 };
 
-// Postgres has no native row TTL, and every scheduler we could point at it is
-// worse on our infra (Vercel cron needs a secret + endpoint; pg_cron never
-// fires on Neon's scale-to-zero compute). So expired tokens are swept here, at
-// the only moment the table grows. Correctness never depends on this: the
-// callback checks expiresAt itself. When tokens move to a store with real TTL
-// semantics (Redis SET..EX + GETDEL for single-use), this whole sweep goes
-// straight to the bin — see VKB-53 for the trade-off record. Fail-open: this
-// hygiene delete must never abort an otherwise-viable send (ADR-0002).
+export const canSignInWith = async (email: string): Promise<boolean> =>
+  isInvitedAddress(email) || (await hasAccountFor(email));
+
 export const mintSigninToken = async (input: SigninTokenInput) => {
   const { email, tokenHash, pollKeyHash, expiresAt } = input;
   const db = useDb();

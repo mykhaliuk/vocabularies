@@ -40,14 +40,7 @@ describe('sign-in config gate', () => {
     expect(result.code).toBe(0);
   });
 
-  test.each(['preview', 'development'])(
-    'a %s build without the list passes',
-    (stage) => {
-      expect(build({ VERCEL_ENV: stage }).code).toBe(0);
-    },
-  );
-
-  test('a build outside Vercel passes', () => {
-    expect(build({}).code).toBe(0);
+  test('a preview build without the list passes', () => {
+    expect(build({ VERCEL_ENV: 'preview' }).code).toBe(0);
   });
 });

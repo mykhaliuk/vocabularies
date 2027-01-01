@@ -9,9 +9,10 @@ something for them, so that no tap leads to an empty screen.
 
 ### Requirement: The navigation offers the feed, a new word and the profile
 
-The navigation at the bottom of each screen of the app SHALL offer exactly three
+The navigation at the bottom of the feed and of the profile SHALL offer exactly three
 destinations: the feed, the form for a new word and the profile. It MUST NOT offer a
-destination that has no content.
+destination that has no content. The screens that open from another screen, "My people" and
+the screen of a word, have a way back in place of this navigation.
 
 #### Scenario: The navigation of a signed-in person
 

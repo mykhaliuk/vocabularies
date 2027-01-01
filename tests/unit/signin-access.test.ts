@@ -15,32 +15,28 @@ const STUBS: Record<string, unknown> = {
   getHeader: () => undefined,
   setResponseHeader: () => {},
 };
-const ENV: Record<string, string> = {
-  APP_ENV: 'production',
-  APP_URL: 'https://vocabu.test',
-};
 
 const globals = globalThis as unknown as Record<string, unknown>;
 const savedGlobals: Record<string, unknown> = {};
-const savedEnv: Record<string, string | undefined> = {};
 const actualDomain = { ...realDomain };
 const actualEmail = { ...realEmail };
 const actualLimits = { ...realLimits };
 
-let accounts: string[] = [];
+let canSignIn = false;
+let limitAllows = true;
+let askedAbout: string[] = [];
 let mintedFor: string[] = [];
 let mailedTo: string[] = [];
 
 beforeAll(() => {
   for (const name of Object.keys(STUBS)) savedGlobals[name] = globals[name];
-  for (const name of [...Object.keys(ENV), 'SIGNIN_INVITED_EMAILS']) {
-    savedEnv[name] = process.env[name];
-  }
   Object.assign(globals, STUBS);
-  Object.assign(process.env, ENV);
   mock.module('../../server/domain/auth', () => ({
     ...actualDomain,
-    hasAccountFor: async (email: string) => accounts.includes(email),
+    canSignInWith: async (email: string) => {
+      askedAbout.push(email);
+      return canSignIn;
+    },
     mintSigninToken: async ({ email }: { email: string }) => {
       mintedFor.push(email);
     },
@@ -55,26 +51,26 @@ beforeAll(() => {
   }));
   mock.module('../../server/utils/magic-link-ratelimit', () => ({
     ...actualLimits,
-    checkMagicLinkRateLimits: async () => ({ allowed: true, reset: 0 }),
+    checkMagicLinkRateLimits: async () => ({
+      allowed: limitAllows,
+      reset: 0,
+    }),
   }));
 });
 
 afterAll(() => {
   Object.assign(globals, savedGlobals);
-  for (const [name, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
-  }
   mock.module('../../server/domain/auth', () => actualDomain);
   mock.module('../../server/utils/email', () => actualEmail);
   mock.module('../../server/utils/magic-link-ratelimit', () => actualLimits);
 });
 
 beforeEach(() => {
-  accounts = [];
+  canSignIn = false;
+  limitAllows = true;
+  askedAbout = [];
   mintedFor = [];
   mailedTo = [];
-  process.env.SIGNIN_INVITED_EMAILS = 'mira@example.com';
 });
 
 const askForLink = async (email: string) => {
@@ -92,7 +88,7 @@ const askForLink = async (email: string) => {
   }
 };
 
-test('an address that is not invited gets a refusal, no token and no email', async () => {
+test('an address that cannot sign in gets a refusal, no token and no email', async () => {
   const result = await askForLink('stranger@example.com');
 
   expect(result).toEqual({ answer: 'invite only', statusCode: 403 });
@@ -100,28 +96,22 @@ test('an address that is not invited gets a refusal, no token and no email', asy
   expect(mailedTo).toEqual([]);
 });
 
-test('an invited address without an account gets the link', async () => {
+test('an address in another case is checked, and gets the link, in lower case', async () => {
+  canSignIn = true;
+
   const result = await askForLink('Mira@Example.com');
 
   expect(result.statusCode).toBe(200);
+  expect(askedAbout).toEqual(['mira@example.com']);
   expect(mintedFor).toEqual(['mira@example.com']);
   expect(mailedTo).toEqual(['mira@example.com']);
 });
 
-test('an address with an account gets the link when the list does not hold it', async () => {
-  accounts = ['owner@example.com'];
-
-  const result = await askForLink('owner@example.com');
-
-  expect(result.statusCode).toBe(200);
-  expect(mailedTo).toEqual(['owner@example.com']);
-});
-
-test('the star lets each address get the link', async () => {
-  process.env.SIGNIN_INVITED_EMAILS = '*';
+test('a request over the limit is refused before the address is looked at', async () => {
+  limitAllows = false;
 
   const result = await askForLink('stranger@example.com');
 
-  expect(result.statusCode).toBe(200);
-  expect(mailedTo).toEqual(['stranger@example.com']);
+  expect(result.statusCode).toBe(429);
+  expect(askedAbout).toEqual([]);
 });

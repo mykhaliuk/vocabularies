@@ -82,6 +82,7 @@ const { open } = useCompose();
     }
   }
 }
+
 .bottom-nav__dot {
   position: absolute;
   bottom: 3px;

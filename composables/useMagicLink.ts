@@ -1,7 +1,10 @@
+import { INVITE_ONLY_REFUSAL } from '~/shared/magic-link';
+
 type FetchErrorLike = {
   statusCode?: number;
   statusMessage?: string;
   message?: string;
+  data?: { statusMessage?: string };
   response?: { headers?: { get?: (name: string) => string | null } };
 };
 
@@ -12,9 +15,13 @@ type Translate = ReturnType<typeof useI18n>['t'];
 const isFetchErrorLike = (value: unknown): value is FetchErrorLike =>
   typeof value === 'object' && value !== null;
 
-// Map a failed magic-link request to a calm, human sentence. Network/DNS
-// failures arrive as Error instances; HTTP failures carry a statusCode.
+const isInviteOnlyRefusal = (error: unknown): boolean =>
+  isFetchErrorLike(error) &&
+  error.statusCode === 403 &&
+  error.data?.statusMessage === INVITE_ONLY_REFUSAL;
+
 const translateError = (error: unknown, t: Translate): string => {
+  if (isInviteOnlyRefusal(error)) return t('magicLink.errors.inviteOnly');
   if (isFetchErrorLike(error)) {
     const status = error.statusCode;
     if (status === 429) {
@@ -26,7 +33,7 @@ const translateError = (error: unknown, t: Translate): string => {
       return t('magicLink.errors.tooMany');
     }
     if (status === 400) return t('magicLink.errors.invalidEmail');
-    if (status === 403) return t('magicLink.errors.inviteOnly');
+    if (status === 403) return t('magicLink.errors.generic');
     if (typeof status === 'number' && status >= 500) {
       return t('magicLink.errors.serverError');
     }
@@ -73,8 +80,6 @@ export const useMagicLink = (options: { pollClaim?: boolean } = {}) => {
     if (!validEmail.value || submitting.value) return;
     submitting.value = true;
     errorMessage.value = '';
-    // Installed PWAs (on /login) get a poll key bound to this sign-in so they
-    // can claim the session on their own jar (VKB-70); undefined otherwise.
     const pollKey = pollClaim ? poll.prepareKey(trimmedEmail.value) : undefined;
     try {
       if (!(await deliverSignOut())) throw new Error('sign-out not delivered');
@@ -85,6 +90,7 @@ export const useMagicLink = (options: { pollClaim?: boolean } = {}) => {
       sent.value = true;
       if (pollKey) poll.beginPolling();
     } catch (error) {
+      if (isInviteOnlyRefusal(error)) reset();
       errorMessage.value = translateError(error, t);
     } finally {
       submitting.value = false;

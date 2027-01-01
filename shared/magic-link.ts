@@ -22,3 +22,5 @@ export const CONFIRM_CODE_PATTERN = /^\d{4}$/;
 export const CONFIRM_MAX_ATTEMPTS = 3;
 export const CONFIRM_TTL_MINUTES = 5;
 export const CONFIRM_TTL_MS = 1000 * 60 * CONFIRM_TTL_MINUTES;
+
+export const INVITE_ONLY_REFUSAL = 'invite only';

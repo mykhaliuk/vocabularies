@@ -10,14 +10,14 @@
 >
 > **Much of it is not built yet — which is not the same as withdrawn.**
 > Sharing, follows, friends-only visibility and the explore feed do not exist:
-> the feed shows the owner's own entries and `/discover` is a placeholder
-> behind the auth guard. In-browser recording does not exist either; uploads
-> are the only way in. No app code uses IndexedDB (`idb` appears only as a
-> Workbox transitive dependency), so the client-side store and its
-> last-write-wins conflict resolution are unbuilt too, and offline today is
-> service-worker caching alone with no cache-first audio strategy.
-> `ROADMAP.md` lists in-browser recording, follows, friends-only visibility
-> and IndexedDB sync as out of scope **for v0**, and ADR-0012 plans the
+> the feed shows the owner's own entries, and the `/discover` placeholder
+> was removed on 2026-12-27. Two parts exist in another form than this spec
+> gives: the word form records a voice
+> (ADR-0029), and the app keeps words and recordings on the device in
+> IndexedDB (ADR-0023 to ADR-0027). The last-write-wins conflict resolution of
+> this spec was not built.
+> `ROADMAP.md` lists follows and friends-only visibility as out of scope
+> **for v0**, and ADR-0012 plans the
 > authorization change for when sharing/following ships. Read these parts of
 > the spec as ahead of the code, not as decisions that were reversed.
 >

@@ -29,6 +29,11 @@ onMounted(async () => {
   hasWaiting.value = await hasUnsentWords();
 });
 const code = ref('');
+watch(sent, (isSent) => {
+  if (isSent) return;
+  code.value = '';
+  nextTick(() => inputRef.value?.focus());
+});
 const validCode = computed(() => CONFIRM_CODE_PATTERN.test(code.value));
 
 async function onConfirm() {
@@ -57,8 +62,6 @@ onMounted(async () => {
   }
 });
 
-// Surface auth-callback failures (expired / invalid link) routed here as
-// ?error=... by server/api/auth/callback.get.js.
 errorMessage.value = getErrorMessage(route.query.error);
 
 function getErrorMessage(
@@ -68,14 +71,9 @@ function getErrorMessage(
   if (code === 'token-expired') return t('login.errors.tokenExpired');
   if (code === 'signin-failed') return t('login.errors.signinFailed');
   if (code === 'too-many') return t('login.errors.tooMany');
+  if (code === 'invite-only') return t('magicLink.errors.inviteOnly');
   if (code === 'words-left') return t('login.errors.wordsLeft');
   return '';
-}
-
-function useDifferentEmail() {
-  reset();
-  code.value = '';
-  nextTick(() => inputRef.value?.focus());
 }
 
 // Password managers can fill the field without an `input` event, leaving
@@ -238,11 +236,7 @@ async function resend() {
         </p>
 
         <div class="auth__sent-actions">
-          <button
-            class="auth__sent-link"
-            type="button"
-            @click="useDifferentEmail"
-          >
+          <button class="auth__sent-link" type="button" @click="reset">
             {{ $t('login.useDifferentEmail') }}
           </button>
           <!-- Always available: a failed confirm leaves the user on this

@@ -107,3 +107,6 @@ Format: `NNNN-short-slug.md`, template in [0000-template.md](0000-template.md).
 - [ADR-0029](0029-voice-recorded-in-the-form.md) — the word form records a voice
   and gives a normal file; a locked screen or a call ends the recording and keeps
   its first part
+- [ADR-0031](0031-sign-in-by-invitation.md) — an address signs in when it has an
+  account or is invited; the list is a variable; the rule runs at the request and
+  at the opened link; ends with M22

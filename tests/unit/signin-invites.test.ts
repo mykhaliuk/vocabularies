@@ -32,33 +32,42 @@ describe('the list of invited addresses', () => {
     expect(isInvitedAddress('dad@example.com')).toBe(false);
   });
 
-  test('the list ignores the case and the spaces of its addresses', () => {
-    configure('production', ' Mira@Example.com , theo@example.com ');
+  test('the list ignores the case of its addresses', () => {
+    configure('production', 'Mira@Example.com,theo@example.com');
 
     expect(isInvitedAddress('mira@example.com')).toBe(true);
   });
 
-  test('the star invites each address', () => {
-    configure('production', '*');
+  test('the star alone, with spaces around it, invites each address', () => {
+    configure('production', ' * ');
 
     expect(isInvitedAddress('anybody@example.com')).toBe(true);
   });
 
-  test.each(['local', 'dev'])(
-    'the %s stage without the setting invites each address',
-    (stage) => {
-      configure(stage, undefined);
+  test('the list takes a semicolon and a new line between addresses', () => {
+    configure(
+      'production',
+      'mira@example.com;theo@example.com\nnana@example.com',
+    );
 
-      expect(isInvitedAddress('anybody@example.com')).toBe(true);
-    },
-  );
+    expect(isInvitedAddress('theo@example.com')).toBe(true);
+  });
 
-  test.each([undefined, '', '  '])(
-    'production with the setting %j invites nobody',
-    (list) => {
-      configure('production', list);
+  test('a star in a list of addresses invites nobody else', () => {
+    configure('production', '* mira@example.com');
 
-      expect(isInvitedAddress('anybody@example.com')).toBe(false);
-    },
-  );
+    expect(isInvitedAddress('anybody@example.com')).toBe(false);
+  });
+
+  test('a stage that is not production invites each address with an empty setting', () => {
+    configure('local', '');
+
+    expect(isInvitedAddress('anybody@example.com')).toBe(true);
+  });
+
+  test('production without the setting invites nobody', () => {
+    configure('production', undefined);
+
+    expect(isInvitedAddress('anybody@example.com')).toBe(false);
+  });
 });

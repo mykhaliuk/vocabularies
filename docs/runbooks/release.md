@@ -44,11 +44,21 @@ for `dev`, Production for `main`.
 ## Roll back
 
 Vercel → Deployments → the previous production deployment → Instant Rollback.
-The Hobby plan can only go back one deployment.
+The Hobby plan can only go back one deployment. After a redeploy for a changed
+variable, the previous deployment has the same code: look at its commit first.
 
-- A rollback does not undo a migration or a changed variable.
-- It also stops new builds from taking the domain. After the fix is released,
-  promote that deployment to turn this on again.
+- A rollback does not undo a migration. The older deployment runs with the
+  variables that it was built with, and the values in the Vercel settings stay
+  as they are.
+- A rollback brings back the sign-in rule of the older deployment and the list
+  of invited addresses that it was built with. An address that left the list
+  since then can make an account again: after the fix is released, do "Stop a
+  person" again for it. If the older deployment has `*` in its list, each address
+  can make an account while it is live, and such an account keeps its access
+  after the fix: look for new rows in `users` and do "Stop a person" for each.
+- It also stops new builds from taking the domain, so a new list of invited
+  addresses is not live until a fixed deployment is promoted. After the fix is
+  released, promote that deployment to turn this on again.
 
 ## Change a variable or a key
 
@@ -70,23 +80,56 @@ Sign-in is by invitation (spec `sign-in-access`). A person without an account ge
 link only when their address is in `SIGNIN_INVITED_EMAILS`.
 
 1. Vercel → the project → Settings → Environment Variables → `SIGNIN_INVITED_EMAILS`,
-   environment Production. Add the address to the value, with a comma before it. The
-   case of the letters does not matter.
+   environment Production. Add the address to the value, with a comma before it. A
+   semicolon, a space or a new line between addresses also works. The case of the
+   letters does not matter. Write the address only: a name, `<>` or quotes around
+   it make an entry that invites nobody.
 2. Deploy again: Deployments → the last production deployment → Redeploy. A changed
    variable reaches only a new deployment.
 3. Tell the person to ask for a link on the landing.
 
 A person who has an account signs in without the list, so an address can leave the list
-after the first sign-in. To stop a person who has an account, the list is not enough:
-their account must go.
+after the first sign-in.
 
 The production build fails when the variable is not set. The version that runs stays in
 place.
+
+## Stop a person
+
+The list does not stop a person who has an account. Do the steps in this order: if
+the account goes first, the person can open a link and make it again.
+
+1. Vercel → the project → Settings → Environment Variables → `SIGNIN_INVITED_EMAILS`,
+   environment Production. Remove the address from the value. If it is the only
+   address, put your own address in its place: the build fails on an empty value.
+   If the value is `*`, put a list in its place first: with `*` each address can
+   make an account again.
+2. Deployments → the last production deployment → Redeploy. Wait until it is live.
+   During a rollback it does not go live: see "Roll back".
+3. Neon → SQL Editor → branch `production`. Delete the account:
+
+   ```sql
+   delete from users where lower(email) = lower('<address>') returning id;
+   ```
+
+   It reports one row, or no row when the person has no account. The words, the people and the sessions of the
+   account go with it. Keep the `id` that it reports.
+
+The files of the account stay in R2 after this. In Cloudflare → R2:
+
+- bucket `vocabu-media-prod`: delete the folders `media/<id>/` and
+  `avatars/<id>/`;
+- bucket `vocabu-originals-prod`: the folder `<id>/` is locked. To erase it, use
+  the steps of "Protect the originals in R2".
 
 ## Open sign-in for everybody
 
 Set `SIGNIN_INVITED_EMAILS` to `*` for Production and deploy again. To close sign-in
 again, put the list back and deploy again.
+
+The app still says that Vocabu is by invitation. In the release that opens sign-in,
+change `login.hint` and `magicLink.errors.inviteOnly` in `i18n/locales/`, and
+`hero.note` in `components/landing/copy.*.ts`.
 
 ## Give a person video
 
